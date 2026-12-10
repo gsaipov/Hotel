@@ -1,6 +1,0 @@
-<nav class="tabs">
-  {% for slug, name in kinds %}
-    <a href="{{ url_for('period_report', kind=slug, date_from=request.args.get('date_from', ''), date_to=request.args.get('date_to', '')) }}" class="{{ 'on' if kind == slug }}">{{ loop.index }}. {{ name }}</a>
-  {% endfor %}
-  <a href="{{ url_for('reports') }}" class="{{ 'on' if kind == 'groups' }}">{{ kinds|length + 1 }}. ჯგუფები</a>
-</nav>

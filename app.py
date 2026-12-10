@@ -78,13 +78,21 @@ def fmt_date(value):
 
 
 def calc(b):
-    """Return computed amounts for a booking row/dict."""
+    """Return computed amounts for a booking row/dict.
+
+    გაუქმებულ ჯავშანზე გადახდილი გარანტია შემოსავლად რჩება, დანარჩენი არ ითვლება.
+    """
     ci, co = parse_date(b["check_in"]), parse_date(b["check_out"])
     nights = max((co - ci).days, 0) if ci and co else 0
+    deposit = b["deposit"] or 0
+    if b.get("status") == "cancelled":
+        kept = round(deposit if (b["deposit_paid"] or b["total_paid"]) else 0, 2)
+        return {"nights": nights, "room_total": 0.0, "meal_total": 0.0, "subtotal": 0.0,
+                "total": kept, "remaining": 0.0, "received": kept, "unpaid": 0.0, "kept_deposit": kept}
     room_total = round(nights * (b["price"] or 0), 2)
     meal_total = round(nights * (b["people"] or 0) * (b["meal_price"] or 0), 2) if b["meals"] else 0.0
-    total = round(room_total + meal_total, 2)
-    deposit = b["deposit"] or 0
+    subtotal = round(room_total + meal_total, 2)
+    total = round(max(subtotal - (b.get("discount") or 0), 0), 2)
     remaining = round(total - deposit, 2)
     if b["total_paid"]:
         received = total
@@ -95,10 +103,12 @@ def calc(b):
         "nights": nights,
         "room_total": room_total,
         "meal_total": meal_total,
+        "subtotal": subtotal,
         "total": total,
         "remaining": remaining,
         "received": received,
         "unpaid": round(total - received, 2),
+        "kept_deposit": 0.0,
     }
 
 
@@ -176,6 +186,107 @@ def room_availability(check_in, check_out, exclude_id=None):
                         until=fmt_date(who["check_out"]))
         result.append(item)
     return result
+
+
+# ---------------------------------------------------------------- audit log
+
+FIELD_LABELS = {
+    "room_id": "ნომერი", "check_in": "ჩამოსვლა", "check_out": "წასვლა", "price": "ღამის ფასი",
+    "meal_price": "კვების ფასი", "meals": "კვება", "people": "ადამიანები", "has_car": "მანქანა",
+    "car_plate": "მანქანის ნომერი", "deposit": "გარანტია", "discount": "ფასდაკლება",
+    "total_paid": "ჯამი გადახდილია", "deposit_paid": "გარანტია გადახდილია",
+    "remaining_paid": "დარჩენილი გადახდილია", "plans_extend": "გაგრძელებას აპირებს",
+    "group_name": "ჯგუფი", "notes": "შენიშვნა", "name": "სახელი", "active": "აქტიური",
+    "username": "მომხმარებელი", "full_name": "სახელი და გვარი", "role": "როლი", "guests": "სტუმრები",
+}
+
+
+def _show(field, value):
+    if field in ("meals", "has_car", "total_paid", "deposit_paid", "remaining_paid", "plans_extend", "active"):
+        return "კი" if value else "არა"
+    if field == "room_id":
+        r = get_db().execute("SELECT name FROM rooms WHERE id = ?", (value,)).fetchone()
+        return r["name"] if r else str(value)
+    if field == "role":
+        return ROLE_NAMES.get(value, value)
+    if isinstance(value, float):
+        return plain_num(value)
+    return "" if value is None else str(value)
+
+
+def diff_text(old, new, fields):
+    parts = []
+    for f in fields:
+        a, b = old.get(f), new.get(f)
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            same = abs(float(a) - float(b)) < 0.005
+        else:
+            same = (a or "") == (b or "")
+        if not same:
+            parts.append(f"{FIELD_LABELS.get(f, f)}: {_show(f, a) or '—'} → {_show(f, b) or '—'}")
+    return "; ".join(parts)
+
+
+def audit(action, entity="", entity_id=None, details="", user=None, username=None):
+    """Write one audit row. The caller commits."""
+    u = user if user is not None else current_user()
+    get_db().execute(
+        "INSERT INTO audit_log (user_id, username, action, entity, entity_id, details) VALUES (?, ?, ?, ?, ?, ?)",
+        (u["id"] if u else None, username or (u["username"] if u else ""), action, entity, entity_id, details))
+
+
+# ---------------------------------------------------------------- backups
+
+BACKUP_KEEP_DAYS = 30
+
+
+def backup_dir():
+    return os.path.join(os.path.dirname(os.path.abspath(current_app_config()["DATABASE"])), "backups")
+
+
+def current_app_config():
+    from flask import current_app
+    return current_app.config
+
+
+def ensure_daily_backup():
+    """Once a day copy the database to data/backups/hotel-YYYY-MM-DD.db and keep the last 30."""
+    cfg = current_app_config()
+    key = today().isoformat()
+    if cfg.get("_last_backup") == key:
+        return
+    folder = backup_dir()
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"hotel-{key}.db")
+    if not os.path.exists(path):
+        import sqlite3
+        src = sqlite3.connect(cfg["DATABASE"])
+        dst = sqlite3.connect(path)
+        with dst:
+            src.backup(dst)
+        dst.close()
+        src.close()
+        files = sorted(f for f in os.listdir(folder) if f.startswith("hotel-") and f.endswith(".db"))
+        for old in files[:-BACKUP_KEEP_DAYS]:
+            os.remove(os.path.join(folder, old))
+    cfg["_last_backup"] = key
+
+
+def sql_dump():
+    return "\n".join(get_db().iterdump()) + "\n"
+
+
+def guest_list(guests):
+    return ", ".join(f"{x['first_name']} {x['last_name']}".strip() for x in guests if x["first_name"] or x["last_name"])
+
+
+def booking_summary(v, guests):
+    text = f"{_show('room_id', v['room_id'])}, {fmt_date(v['check_in'])} – {fmt_date(v['check_out'])}"
+    if v.get("group_name"):
+        text += f", ჯგუფი: {v['group_name']}"
+    if guests:
+        text += f", სტუმრები: {guest_list(guests)}"
+    return text
 
 
 def group_names():
@@ -266,6 +377,10 @@ def create_app(config=None):
 
         if request.endpoint in ("static",):
             return None
+        try:
+            ensure_daily_backup()
+        except Exception as exc:  # backup must never break the app
+            app.logger.warning("daily backup failed: %s", exc)
         has_users = get_db().execute("SELECT 1 FROM users LIMIT 1").fetchone()
         if not has_users and request.endpoint != "setup":
             return redirect(url_for("setup"))
@@ -307,6 +422,8 @@ def register_routes(app):
                 cur = db.execute(
                     "INSERT INTO users (username, full_name, password_hash, role) VALUES (?, ?, ?, 'admin')",
                     (username, full_name, generate_password_hash(password)))
+                audit("ადმინისტრატორის შექმნა (პირველი გაშვება)", "user", cur.lastrowid,
+                      user={"id": cur.lastrowid, "username": username})
                 db.commit()
                 session.clear()
                 session["user_id"] = cur.lastrowid
@@ -324,6 +441,8 @@ def register_routes(app):
             u = get_db().execute(
                 "SELECT * FROM users WHERE username = ? AND active = 1", (username,)).fetchone()
             if u and check_password_hash(u["password_hash"], password):
+                audit("შესვლა", "user", u["id"], user=u)
+                get_db().commit()
                 csrf = session.get("_csrf")
                 session.clear()
                 session["_csrf"] = csrf or secrets.token_hex(16)
@@ -333,11 +452,16 @@ def register_routes(app):
                 if not nxt.startswith("/") or nxt.startswith("//"):
                     nxt = url_for("dashboard")
                 return redirect(nxt)
+            audit("წარუმატებელი შესვლა", "user", None, username=username or "?")
+            get_db().commit()
             error = "მომხმარებლის სახელი ან პაროლი არასწორია."
         return render_template("login.html", error=error)
 
     @app.route("/logout", methods=["POST"])
     def logout():
+        if current_user():
+            audit("გასვლა", "user", current_user()["id"])
+            get_db().commit()
         session.clear()
         return redirect(url_for("login"))
 
@@ -355,6 +479,7 @@ def register_routes(app):
             else:
                 get_db().execute("UPDATE users SET password_hash = ? WHERE id = ?",
                                  (generate_password_hash(request.form["new"]), u["id"]))
+                audit("საკუთარი პაროლის შეცვლა", "user", u["id"])
                 get_db().commit()
                 flash("პაროლი შეიცვალა.", "ok")
                 return redirect(url_for("dashboard"))
@@ -406,7 +531,7 @@ def register_routes(app):
         month_start = day.replace(day=1)
         month_end = (month_start + timedelta(days=32)).replace(day=1)
         month_rows = enrich(db.execute(
-            "SELECT * FROM bookings WHERE status = 'active' AND check_in >= ? AND check_in < ?",
+            "SELECT * FROM bookings WHERE check_in >= ? AND check_in < ?",
             (month_start.isoformat(), month_end.isoformat())).fetchall())
         month = sum_rows(month_rows)
         month["name"] = f"{MONTHS[day.month - 1]} {day.year}"
@@ -470,11 +595,16 @@ def register_routes(app):
                 if room:
                     db.execute("UPDATE rooms SET name = ?, price = ?, meal_price = ?, active = ? WHERE id = ?",
                                (form["name"], price, meal_price, form["active"], room_id))
+                    audit("ნომრის შეცვლა", "room", room_id, f"{room['name']}: " + diff_text(
+                        dict(room), {"name": form["name"], "price": price, "meal_price": meal_price,
+                                     "active": form["active"]}, ("name", "price", "meal_price", "active")))
                     flash("ნომერი განახლდა.", "ok")
                 else:
                     order = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM rooms").fetchone()[0]
-                    db.execute("INSERT INTO rooms (name, price, meal_price, active, sort_order) VALUES (?, ?, ?, ?, ?)",
-                               (form["name"], price, meal_price, form["active"], order))
+                    cur = db.execute("INSERT INTO rooms (name, price, meal_price, active, sort_order) VALUES (?, ?, ?, ?, ?)",
+                                     (form["name"], price, meal_price, form["active"], order))
+                    audit("ნომრის დამატება", "room", cur.lastrowid,
+                          f"{form['name']}, ფასი {plain_num(price)}, კვება {plain_num(meal_price)}")
                     flash("ნომერი დაემატა.", "ok")
                 db.commit()
                 return redirect(url_for("rooms"))
@@ -490,6 +620,10 @@ def register_routes(app):
             db.execute("UPDATE rooms SET price = ? WHERE active = 1", (price,))
         if meal_price is not None:
             db.execute("UPDATE rooms SET meal_price = ? WHERE active = 1", (meal_price,))
+        if price is not None or meal_price is not None:
+            audit("ყველა ნომრის ფასის შეცვლა", "room", None,
+                  f"ღამის ფასი: {plain_num(price) if price is not None else 'უცვლელი'}; "
+                  f"კვების ფასი: {plain_num(meal_price) if meal_price is not None else 'უცვლელი'}")
         db.commit()
         if price is None and meal_price is None:
             flash("ფასი არ შეიცვალა: შეიყვანეთ რიცხვი.", "error")
@@ -567,7 +701,7 @@ def register_routes(app):
     def read_booking_form():
         form = {k: request.form.get(k, "").strip() for k in
                 ("room_id", "check_in", "check_out", "price", "meal_price", "people",
-                 "car_plate", "deposit", "group_name", "notes")}
+                 "car_plate", "deposit", "discount", "group_name", "notes")}
         for k in ("meals", "has_car", "total_paid", "deposit_paid", "remaining_paid", "plans_extend"):
             form[k] = 1 if request.form.get(k) else 0
         firsts = request.form.getlist("guest_first")
@@ -607,6 +741,9 @@ def register_routes(app):
         deposit = parse_money(form["deposit"])
         if deposit is None:
             return "გარანტიის თანხა უნდა იყოს დადებითი რიცხვი.", None
+        discount = parse_money(form.get("discount", ""))
+        if discount is None:
+            return "ფასდაკლება უნდა იყოს დადებითი რიცხვი.", None
 
         if is_admin():
             price = parse_money(form["price"], default=room["price"])
@@ -628,7 +765,7 @@ def register_routes(app):
             "room_id": room["id"], "check_in": ci.isoformat(), "check_out": co.isoformat(),
             "price": price, "meal_price": meal_price, "meals": form["meals"], "people": people,
             "has_car": form["has_car"], "car_plate": form["car_plate"] if form["has_car"] else "",
-            "deposit": deposit, "total_paid": form["total_paid"], "deposit_paid": form["deposit_paid"],
+            "deposit": deposit, "discount": discount, "total_paid": form["total_paid"], "deposit_paid": form["deposit_paid"],
             "remaining_paid": form["remaining_paid"], "plans_extend": form["plans_extend"],
             "group_name": form["group_name"], "notes": form["notes"],
         }
@@ -649,7 +786,7 @@ def register_routes(app):
                                rooms=rooms_list, groups=group_names())
 
     COLUMNS = ("room_id", "check_in", "check_out", "price", "meal_price", "meals", "people",
-               "has_car", "car_plate", "deposit", "total_paid", "deposit_paid", "remaining_paid",
+               "has_car", "car_plate", "deposit", "discount", "total_paid", "deposit_paid", "remaining_paid",
                "plans_extend", "group_name", "notes")
 
     @app.route("/bookings/new", methods=["GET", "POST"])
@@ -680,11 +817,13 @@ def register_routes(app):
                                  [values[c] for c in COLUMNS] + [current_user()["id"]])
                 first_id = cur.lastrowid
                 save_guests(first_id, form["guests"])
+                audit("ჯავშნის შექმნა", "booking", first_id, booking_summary(values, form["guests"]))
                 for r in extra:
                     v = dict(values, room_id=r["id"], price=r["price"], meal_price=r["meal_price"],
-                             car_plate="", has_car=0)
-                    db.execute(f"INSERT INTO bookings ({cols}, created_by) VALUES ({marks}, ?)",
-                               [v[c] for c in COLUMNS] + [current_user()["id"]])
+                             car_plate="", has_car=0, discount=0)
+                    c2 = db.execute(f"INSERT INTO bookings ({cols}, created_by) VALUES ({marks}, ?)",
+                                    [v[c] for c in COLUMNS] + [current_user()["id"]])
+                    audit("ჯავშნის შექმნა (ჯგუფური)", "booking", c2.lastrowid, booking_summary(v, []))
                 db.commit()
                 if extra:
                     flash(f"დაიჯავშნა {len(extra) + 1} ნომერი.", "ok")
@@ -702,7 +841,7 @@ def register_routes(app):
             "room_id": room_id, "check_in": ci.isoformat(),
             "check_out": (ci + timedelta(days=1)).isoformat(),
             "price": room["price"] if room else "", "meal_price": room["meal_price"] if room else "",
-            "people": "1", "meals": 0, "has_car": 0, "car_plate": "", "deposit": "",
+            "people": "1", "meals": 0, "has_car": 0, "car_plate": "", "deposit": "", "discount": "",
             "total_paid": 0, "deposit_paid": 0, "remaining_paid": 0, "plans_extend": 0,
             "group_name": request.args.get("group", ""), "notes": "", "guests": [], "extra_rooms": [],
         }
@@ -721,7 +860,15 @@ def register_routes(app):
                 sets = ", ".join(f"{c} = ?" for c in COLUMNS)
                 db.execute(f"UPDATE bookings SET {sets}, updated_at = datetime('now') WHERE id = ?",
                            [values[c] for c in COLUMNS] + [booking_id])
+                old_guests = [dict(x) for x in db.execute(
+                    "SELECT first_name, last_name, personal_id, phone FROM guests WHERE booking_id = ? ORDER BY id",
+                    (booking_id,))]
                 save_guests(booking_id, form["guests"])
+                changes = diff_text(dict(booking), values, COLUMNS)
+                if old_guests != form["guests"]:
+                    changes = "; ".join(filter(None, [changes, "სტუმრები: " + (guest_list(old_guests) or "—")
+                                                      + " → " + (guest_list(form["guests"]) or "—")]))
+                audit("ჯავშნის შეცვლა", "booking", booking_id, changes or "ცვლილება არ ყოფილა")
                 db.commit()
                 flash("ჯავშანი განახლდა.", "ok")
                 return redirect(url_for("booking_detail", booking_id=booking_id))
@@ -745,6 +892,8 @@ def register_routes(app):
         else:
             db.execute("UPDATE bookings SET status = ?, updated_at = datetime('now') WHERE id = ?",
                        (new, booking_id))
+            audit("ჯავშნის გაუქმება" if new == "cancelled" else "ჯავშნის აღდგენა", "booking", booking_id,
+                  booking_summary(dict(booking), []))
             db.commit()
             flash("ჯავშანი გაუქმდა." if new == "cancelled" else "ჯავშანი აღდგა.", "ok")
         return redirect(url_for("booking_detail", booking_id=booking_id))
@@ -764,8 +913,13 @@ def register_routes(app):
         if field not in ("total_paid", "deposit_paid", "remaining_paid", "plans_extend"):
             abort(400)
         db = get_db()
+        b = db.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if b is None:
+            abort(404)
         db.execute(f"UPDATE bookings SET {field} = 1 - {field}, updated_at = datetime('now') WHERE id = ?",
                    (booking_id,))
+        audit("ჯავშნის შეცვლა", "booking", booking_id,
+              diff_text({field: b[field]}, {field: 1 - b[field]}, (field,)))
         db.commit()
         back = request.form.get("next", "")
         if not back.startswith("/") or back.startswith("//"):
@@ -806,29 +960,40 @@ def register_routes(app):
                                totals=sum_rows(rows), groups=group_names(), rooms=rooms_list,
                                groups_summary=groups_summary, filtered=filtered)
 
-    @app.route("/reports.csv")
-    def reports_csv():
-        _f, rows = report_rows()
-        out = io.StringIO()
-        out.write("﻿")  # Excel-ისთვის, რომ ქართული სწორად გამოჩნდეს
-        w = csv.writer(out)
-        w.writerow(["ნომერი", "ჯგუფი", "სტუმრები", "ტელეფონი", "ჩამოსვლა", "წასვლა", "ღამე",
-                    "ადამიანი", "კვება", "ნომრის ჯამი", "კვების ჯამი", "ჯამი", "გარანტია",
-                    "დარჩენილი", "მიღებული", "გადასახდელი", "მანქანა", "გაგრძელება"])
-        for r in rows:
-            w.writerow([
-                r["room_name"], r["group_name"],
-                "; ".join(f"{x['first_name']} {x['last_name']}".strip() for x in r["guests"]),
-                "; ".join(x["phone"] for x in r["guests"] if x["phone"]),
-                r["check_in"], r["check_out"], r["nights"], r["people"], "კი" if r["meals"] else "არა",
-                r["room_total"], r["meal_total"], r["total"], r["deposit"], r["remaining"],
-                r["received"], r["unpaid"], r["car_plate"] if r["has_car"] else "",
-                "კი" if r["plans_extend"] else "",
-            ])
-        return Response(out.getvalue(), mimetype="text/csv",
-                        headers={"Content-Disposition": "attachment; filename=report.csv"})
+    @app.route("/reports.xlsx")
+    def reports_xlsx():
+        f, rows = report_rows()
+        totals = sum_rows(rows)
+        data = {
+            "summary": [("ჯავშნები", totals["count"]), ("ღამეები", totals["nights"]),
+                        ("ჯამი", totals["total"]), ("მიღებული", totals["received"]),
+                        ("გადასახდელი", totals["unpaid"])],
+            "money_summary": {"ჯამი", "მიღებული", "გადასახდელი"},
+            "tables": [{
+                "title": f"ჯგუფი: {f['group']}" if f["group"] else "ჯავშნები",
+                "columns": [("ნომერი", ""), ("ჯგუფი", ""), ("სტუმრები", ""), ("ტელეფონი", ""),
+                            ("ჩამოსვლა", "date"), ("წასვლა", "date"), ("ღამე", "num"), ("ადამიანი", "num"),
+                            ("კვება", ""), ("ნომრის ჯამი", "money"), ("კვების ჯამი", "money"),
+                            ("ფასდაკლება", "money"), ("ჯამი", "money"), ("გარანტია", "money"),
+                            ("მიღებული", "money"), ("გადასახდელი", "money"), ("მანქანა", ""), ("გაგრძელება", "")],
+                "rows": [{"cells": [
+                    r["room_name"], r["group_name"], guest_list(r["guests"]),
+                    "; ".join(x["phone"] for x in r["guests"] if x["phone"]),
+                    r["check_in"], r["check_out"], r["nights"], r["people"], "კი" if r["meals"] else "არა",
+                    r["room_total"], r["meal_total"], r["discount"], r["total"], r["deposit"], r["received"],
+                    r["unpaid"], r["car_plate"] if r["has_car"] else "", "კი" if r["plans_extend"] else ""]}
+                    for r in rows],
+            }],
+        }
+        period = " – ".join(x for x in (fmt_date(f["date_from"]), fmt_date(f["date_to"])) if x) or "ყველა თარიღი"
+        return xlsx_response(rep.to_xlsx("ჯგუფები", period, data), "report-groups.xlsx")
 
-    def report_period():
+    def report_period(kind=None):
+        month = request.args.get("month", "")
+        if kind == "calendar" and not request.args.get("date_from"):
+            first = parse_date(month + "-01") if month else None
+            first = first or today().replace(day=1)
+            return first, (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         d_from = parse_date(request.args.get("date_from")) or today()
         d_to = parse_date(request.args.get("date_to")) or (d_from + timedelta(days=6))
         if d_to < d_from:
@@ -841,31 +1006,33 @@ def register_routes(app):
     def period_report(kind):
         if kind not in rep.BUILDERS:
             abort(404)
-        d_from, d_to = report_period()
+        d_from, d_to = report_period(kind)
         data = rep.BUILDERS[kind](d_from, d_to)
+        if kind == "calendar":
+            prev_m = (d_from - timedelta(days=1)).replace(day=1)
+            next_m = (d_from + timedelta(days=32)).replace(day=1)
+            return render_template("calendar_report.html", kind=kind, kinds=rep.KINDS, data=data,
+                                   title=dict(rep.KINDS)[kind], d_from=d_from, d_to=d_to,
+                                   month_name=f"{MONTHS[d_from.month - 1]} {d_from.year}",
+                                   prev_m=prev_m.strftime("%Y-%m"), next_m=next_m.strftime("%Y-%m"))
         return render_template("period_report.html", kind=kind, kinds=rep.KINDS, data=data,
                                title=dict(rep.KINDS)[kind], d_from=d_from, d_to=d_to)
 
-    @app.route("/reports/<kind>.csv")
-    def period_report_csv(kind):
+    def xlsx_response(content, filename):
+        return Response(content, headers={"Content-Disposition": f"attachment; filename={filename}"},
+                        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    @app.route("/reports/<kind>.xlsx")
+    def period_report_xlsx(kind):
         if kind not in rep.BUILDERS:
             abort(404)
-        d_from, d_to = report_period()
+        d_from, d_to = report_period(kind)
         data = rep.BUILDERS[kind](d_from, d_to)
-        out = io.StringIO()
-        out.write("\ufeff")
-        w = csv.writer(out)
-        w.writerow([dict(rep.KINDS)[kind], f"{fmt_date(d_from)} – {fmt_date(d_to)}"])
-        for label, value in data["summary"]:
-            w.writerow([label, value])
-        for t in data["tables"]:
-            w.writerow([])
-            w.writerow([t["title"]])
-            w.writerow([c[0] for c in t["columns"]])
-            for r in t["rows"]:
-                w.writerow([fmt_date(v) if c[1] == "date" else v for v, c in zip(r["cells"], t["columns"])])
-        return Response(out.getvalue(), mimetype="text/csv",
-                        headers={"Content-Disposition": f"attachment; filename=report-{kind}.csv"})
+        if kind == "calendar":
+            content = rep.calendar_xlsx("თვის ცხრილი", f"{fmt_date(d_from)} – {fmt_date(d_to)}", data)
+            return xlsx_response(content, f"calendar-{d_from.strftime('%Y-%m')}.xlsx")
+        content = rep.to_xlsx(dict(rep.KINDS)[kind], f"{fmt_date(d_from)} – {fmt_date(d_to)}", data)
+        return xlsx_response(content, f"report-{kind}-{d_from.isoformat()}.xlsx")
 
     # ------------------------------------------------------------ users
 
@@ -911,18 +1078,88 @@ def register_routes(app):
                 if u:
                     db.execute("UPDATE users SET username = ?, full_name = ?, role = ?, active = ? WHERE id = ?",
                                (form["username"], form["full_name"], form["role"], form["active"], user_id))
+                    changes = diff_text(dict(u), form, ("username", "full_name", "role", "active"))
+                    if password:
+                        changes = "; ".join(filter(None, [changes, "პაროლი შეიცვალა"]))
+                    audit("მომხმარებლის შეცვლა", "user", user_id, f"{u['username']}: {changes or 'ცვლილება არ ყოფილა'}")
                     if password:
                         db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                                    (generate_password_hash(password), user_id))
                     flash("მომხმარებელი განახლდა.", "ok")
                 else:
-                    db.execute("INSERT INTO users (username, full_name, password_hash, role, active) VALUES (?, ?, ?, ?, ?)",
-                               (form["username"], form["full_name"], generate_password_hash(password),
-                                form["role"], form["active"]))
+                    cur = db.execute("INSERT INTO users (username, full_name, password_hash, role, active) VALUES (?, ?, ?, ?, ?)",
+                                     (form["username"], form["full_name"], generate_password_hash(password),
+                                      form["role"], form["active"]))
+                    audit("მომხმარებლის დამატება", "user", cur.lastrowid,
+                          f"{form['username']} ({ROLE_NAMES[form['role']]})")
                     flash("მომხმარებელი დაემატა.", "ok")
                 db.commit()
                 return redirect(url_for("users"))
         return render_template("user_form.html", u=u, form=form, error=error)
+
+    # ------------------------------------------------------------ audit log
+
+    @app.route("/audit")
+    @admin_required
+    def audit_log():
+        f = {k: request.args.get(k, "").strip() for k in ("user_id", "date_from", "date_to", "q", "entity")}
+        where, params = ["1 = 1"], []
+        if f["user_id"]:
+            where.append("user_id = ?"); params.append(f["user_id"])
+        if f["entity"]:
+            where.append("entity = ?"); params.append(f["entity"])
+        # თარიღები ინახება UTC-ში; ფილტრი ადგილობრივი დღის მიხედვით
+        offset = datetime.now(TZ).utcoffset() or timedelta(0)
+        if parse_date(f["date_from"]):
+            start = datetime.combine(parse_date(f["date_from"]), datetime.min.time()) - offset
+            where.append("at >= ?"); params.append(start.strftime("%Y-%m-%d %H:%M:%S"))
+        if parse_date(f["date_to"]):
+            end = datetime.combine(parse_date(f["date_to"]) + timedelta(days=1), datetime.min.time()) - offset
+            where.append("at < ?"); params.append(end.strftime("%Y-%m-%d %H:%M:%S"))
+        if f["q"]:
+            where.append("(action LIKE ? OR details LIKE ? OR username LIKE ?)"); params += [f"%{f['q']}%"] * 3
+        rows = get_db().execute(
+            f"SELECT * FROM audit_log WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT 500", params).fetchall()
+        entries = []
+        for r in rows:
+            e = dict(r)
+            at = datetime.strptime(r["at"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=ZoneInfo("UTC")).astimezone(TZ)
+            e["local"] = at.strftime("%d.%m.%Y %H:%M")
+            entries.append(e)
+        users_list = get_db().execute("SELECT id, username, full_name FROM users ORDER BY username").fetchall()
+        return render_template("audit.html", entries=entries, f=f, users=users_list)
+
+    # ------------------------------------------------------------ backups
+
+    @app.route("/backup")
+    @admin_required
+    def backup():
+        folder = backup_dir()
+        files = []
+        if os.path.isdir(folder):
+            for name in sorted(os.listdir(folder), reverse=True):
+                if name.startswith("hotel-") and name.endswith(".db"):
+                    files.append({"name": name, "size": os.path.getsize(os.path.join(folder, name))})
+        return render_template("backup.html", files=files, keep=BACKUP_KEEP_DAYS)
+
+    @app.route("/backup/download.sql")
+    @admin_required
+    def backup_sql():
+        audit("მონაცემების ჩამოტვირთვა (.sql)", "system")
+        get_db().commit()
+        stamp = datetime.now(TZ).strftime("%Y-%m-%d_%H-%M")
+        return Response(sql_dump(), mimetype="application/sql",
+                        headers={"Content-Disposition": f"attachment; filename=hotel-{stamp}.sql"})
+
+    @app.route("/backup/file/<name>")
+    @admin_required
+    def backup_file(name):
+        from flask import send_from_directory
+        if not (name.startswith("hotel-") and name.endswith(".db")) or "/" in name or ".." in name:
+            abort(404)
+        audit("სარეზერვო ფაილის ჩამოტვირთვა", "system", None, name)
+        get_db().commit()
+        return send_from_directory(backup_dir(), name, as_attachment=True)
 
 
 app = create_app() if os.environ.get("HOTEL_NO_AUTOAPP") != "1" else None

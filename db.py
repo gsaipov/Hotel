@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     has_car INTEGER NOT NULL DEFAULT 0,
     car_plate TEXT NOT NULL DEFAULT '',
     deposit REAL NOT NULL DEFAULT 0,        -- გარანტია
+    discount REAL NOT NULL DEFAULT 0,       -- ფასდაკლება (₾)
     total_paid INTEGER NOT NULL DEFAULT 0,
     deposit_paid INTEGER NOT NULL DEFAULT 0,
     remaining_paid INTEGER NOT NULL DEFAULT 0,
@@ -59,7 +60,24 @@ CREATE TABLE IF NOT EXISTS guests (
     phone TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_guests_booking ON guests(booking_id);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL DEFAULT (datetime('now')),   -- UTC
+    user_id INTEGER,
+    username TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,                       -- მოქმედება (ქართულად)
+    entity TEXT NOT NULL DEFAULT '',            -- booking / room / user / system
+    entity_id INTEGER,
+    details TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
 """
+
+# ძველ ბაზაზე ახალი სვეტების დამატება (table, column, definition)
+MIGRATIONS = [
+    ("bookings", "discount", "REAL NOT NULL DEFAULT 0"),
+]
 
 INITIAL_ROOMS = 52
 
@@ -83,6 +101,10 @@ def close_db(_exc=None):
 def init_db():
     db = get_db()
     db.executescript(SCHEMA)
+    for table, column, definition in MIGRATIONS:
+        cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     count = db.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
     if count == 0:
         db.executemany(

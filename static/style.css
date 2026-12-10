@@ -140,3 +140,38 @@ dd { margin: 0; }
 .tabs a.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
 tr.warnrow td { background: #fff8e1; }
+pre { background: #f6f8fa; padding: .6rem .8rem; border-radius: 7px; overflow-x: auto; }
+
+/* ბეჭდვა / PDF */
+@media print {
+  body { background: #fff; font-size: 11px; }
+  .top, .filters, .tabs, .btn, .flash, .actions, details > summary ~ * .btn { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .card, .tablewrap, .stat { border: 1px solid #ccc; box-shadow: none; }
+  .tablewrap { overflow: visible; }
+  table.list th, table.list td { padding: .25rem .35rem; }
+  tr { page-break-inside: avoid; }
+  table.list td:last-child:empty, table.list th:last-child:empty { display: none; }
+  a { color: inherit; }
+  .stats { grid-template-columns: repeat(6, 1fr); }
+}
+
+/* თვის ცხრილი */
+.calwrap { overflow: auto; max-height: 75vh; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+table.cal { border-collapse: separate; border-spacing: 0; font-size: .72rem; }
+table.cal th, table.cal td { border-right: 1px solid #fff; border-bottom: 1px solid #fff; padding: 0; text-align: center; }
+table.cal thead th { position: sticky; top: 0; background: #fafbfc; z-index: 2; color: var(--muted); font-weight: 600; }
+table.cal .cdate { position: sticky; left: 0; background: #fafbfc; z-index: 1; white-space: nowrap; padding: .25rem .5rem; text-align: left; border-right: 1px solid var(--line); }
+table.cal thead .cdate { z-index: 3; }
+table.cal .croom { min-width: 30px; padding: .3rem 0; }
+table.cal td.c a { display: block; min-width: 30px; height: 24px; line-height: 24px; color: #333; overflow: hidden; white-space: nowrap; }
+table.cal td.free { background: var(--free); }
+table.cal td.stay { background: #f7c9c9; }
+table.cal td.arrive { background: #ffe27a; }
+table.cal td.ext { box-shadow: inset 0 0 0 2px #e0a800; }
+table.cal td.c:hover { outline: 2px solid var(--primary); }
+table.cal .csum { padding: 0 .4rem; background: #fafbfc; color: var(--muted); }
+table.cal tr.weekend .cdate { color: #b42318; }
+table.cal tr.todayrow .cdate { background: #dbeafe; }
+.calmark { font-weight: 700; color: #8a5a00; }
+@media print { .calwrap { max-height: none; overflow: visible; } table.cal { font-size: 7px; } table.cal td.c a { min-width: 14px; height: 14px; line-height: 14px; } }

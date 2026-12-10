@@ -81,6 +81,7 @@
     <h2>გადახდა</h2>
     <div class="summary" id="summary"></div>
     <div class="grid">
+      <label>ფასდაკლება (₾)<input name="discount" id="discount" value="{{ form.discount|num if form.discount else '' }}" inputmode="decimal" placeholder="0"></label>
       <label>გარანტია (₾)<input name="deposit" id="deposit" value="{{ form.deposit|num if form.deposit else '' }}" inputmode="decimal" placeholder="0"></label>
       <label class="check"><input type="checkbox" name="total_paid" value="1" {{ 'checked' if form.total_paid }}> ჯამური თანხა გადახდილია</label>
       <label class="check"><input type="checkbox" name="deposit_paid" value="1" {{ 'checked' if form.deposit_paid }}> გარანტია გადახდილია</label>

@@ -41,7 +41,12 @@
     <dl>
       <dt>ნომერი</dt><dd>{{ b.nights }} ღამე × {{ b.price|money }} = <b>{{ b.room_total|money }}</b></dd>
       {% if b.meals %}<dt>კვება</dt><dd>{{ b.nights }} ღამე × {{ b.people }} ადამ. × {{ b.meal_price|money }} = <b>{{ b.meal_total|money }}</b></dd>{% endif %}
+      {% if b.status == 'cancelled' %}
+      <dt>გაუქმებულია</dt><dd>შემოსავლად რჩება გადახდილი გარანტია: <b>{{ b.kept_deposit|money }}</b></dd>
+      {% else %}
+      {% if b.discount %}<dt>ფასდაკლება</dt><dd>− {{ b.discount|money }}</dd>{% endif %}
       <dt>ჯამი</dt><dd><b>{{ b.total|money }}</b></dd>
+      {% endif %}
       <dt>გარანტია</dt><dd>{{ b.deposit|money }}</dd>
       <dt>დარჩენილი</dt><dd>{{ b.remaining|money }}</dd>
       <dt>მიღებული</dt><dd>{{ b.received|money }}</dd>

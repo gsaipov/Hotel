@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}თვის ცხრილი{% endblock %}
+{% block content %}
+<h1>რეპორტები</h1>
+{% include "_report_tabs.html" %}
+<form class="filters card" method="get">
+  <label>თვე<input type="month" name="month" value="{{ d_from.strftime('%Y-%m') }}" onchange="this.form.submit()"></label>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('period_report', kind='calendar', month=prev_m) }}">‹ წინა თვე</a>
+    <a class="btn" href="{{ url_for('period_report', kind='calendar', month=next_m) }}">შემდეგი თვე ›</a>
+    <a class="btn" href="{{ url_for('period_report_xlsx', kind='calendar', month=d_from.strftime('%Y-%m')) }}">Excel</a>
+    <button type="button" class="btn" onclick="window.print()">ბეჭდვა / PDF</button>
+  </div>
+</form>
+<h2>თვის ცხრილი · {{ month_name }}</h2>
+<div class="legend">
+  <span class="dot free"></span>თავისუფალი
+  <span class="dot arriving"></span>ჩამოდის
+  <span class="dot occupied"></span>დაკავებული
+  <span class="calmark">*</span> აპირებს გაგრძელებას
+  <span class="calmark">◀</span> წინა სტუმარი გადის
+</div>
+<div class="calwrap">
+<table class="cal">
+  <thead><tr>
+    <th class="cdate">თარიღი</th>
+    {% for r in data.rooms %}<th class="croom"><span>{{ r.name|replace('ნომერი ', '') }}</span></th>{% endfor %}
+    <th class="csum">დაკ.</th><th class="csum">თავ.</th>
+  </tr></thead>
+  <tbody>
+  {% for row in data.rows %}
+    <tr class="{{ 'weekend' if row.weekday >= 5 }} {{ 'todayrow' if row.date == today.isoformat() }}">
+      <th class="cdate">{{ row.date|d }}</th>
+      {% for c in row.cells %}
+        {% set room = data.rooms[loop.index0] %}
+        <td class="c {{ c.state }} {{ 'ext' if c.extend and c.state != 'free' }}" title="{{ c.title }}">
+          {%- if c.booking_id -%}
+            <a href="{{ url_for('booking_detail', booking_id=c.booking_id) }}">{{ c.label }}{% if c.extend %}*{% endif %}</a>
+          {%- else -%}
+            <a href="{{ url_for('booking_new', room_id=room.id, check_in=row.date) }}">{% if c.out %}◀{% endif %}</a>
+          {%- endif -%}
+        </td>
+      {% endfor %}
+      <td class="csum">{{ row.occupied }}</td><td class="csum">{{ row.free }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted small">დაკავებულ უჯრაზე დაჭერით იხსნება ჯავშანი, თავისუფალზე — ახალი ჯავშანი იმ ნომრით და თარიღით. სახელის პირველი ასოები ჩანს უჯრაში, სრული ინფორმაცია მაუსის მიტანისას.</p>
+{% endblock %}

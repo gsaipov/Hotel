@@ -43,10 +43,12 @@
     var people = num(form.people.value);
     var roomTotal = nights * num(price.value);
     var mealTotal = form.meals.checked ? nights * people * num(mealPrice.value) : 0;
-    var total = roomTotal + mealTotal, deposit = num(form.deposit.value);
+    var discount = form.discount ? num(form.discount.value) : 0;
+    var total = Math.max(roomTotal + mealTotal - discount, 0), deposit = num(form.deposit.value);
     summary.innerHTML =
       'ნომერი: ' + nights + ' ღამე × ' + money(num(price.value)) + ' = <b>' + money(roomTotal) + '</b><br>' +
       (form.meals.checked ? 'კვება: ' + nights + ' ღამე × ' + people + ' ადამ. × ' + money(num(mealPrice.value)) + ' = <b>' + money(mealTotal) + '</b><br>' : '') +
+      (discount ? 'ფასდაკლება: − ' + money(discount) + '<br>' : '') +
       'ჯამი: <b>' + money(total) + '</b> · გარანტია: ' + money(deposit) + ' · დარჩენილი: <b>' + money(total - deposit) + '</b>';
   }
   form.addEventListener('input', calc);

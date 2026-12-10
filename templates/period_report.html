@@ -8,7 +8,8 @@
   <label>მდე (ჩათვლით)<input type="date" name="date_to" value="{{ d_to.isoformat() }}"></label>
   <div class="actions">
     <button class="btn primary">ნახვა</button>
-    <a class="btn" href="{{ url_for('period_report_csv', kind=kind, date_from=d_from.isoformat(), date_to=d_to.isoformat()) }}">Excel (CSV)</a>
+    <a class="btn" href="{{ url_for('period_report_xlsx', kind=kind, date_from=d_from.isoformat(), date_to=d_to.isoformat()) }}">Excel</a>
+    <button type="button" class="btn" onclick="window.print()">ბეჭდვა / PDF</button>
     <a class="btn small" href="{{ url_for('period_report', kind=kind) }}">ეს კვირა</a>
   </div>
 </form>

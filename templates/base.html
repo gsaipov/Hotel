@@ -17,7 +17,9 @@
     <a href="{{ url_for('bookings') }}" class="{{ 'on' if ep.startswith('booking') }}">ჯავშნები</a>
     <a href="{{ url_for('rooms') }}" class="{{ 'on' if ep.startswith('room') }}">ნომრები</a>
     <a href="{{ url_for('period_report', kind='occupancy') }}" class="{{ 'on' if ep.startswith('report') or ep == 'period_report' }}">რეპორტები</a>
-    {% if is_admin %}<a href="{{ url_for('users') }}" class="{{ 'on' if ep.startswith('user') }}">მომხმარებლები</a>{% endif %}
+    {% if is_admin %}<a href="{{ url_for('users') }}" class="{{ 'on' if ep.startswith('user') }}">მომხმარებლები</a>
+    <a href="{{ url_for('audit_log') }}" class="{{ 'on' if ep == 'audit_log' }}">ისტორია</a>
+    <a href="{{ url_for('backup') }}" class="{{ 'on' if ep.startswith('backup') }}">სარეზერვო ასლი</a>{% endif %}
     <span class="who">
       <a href="{{ url_for('change_password') }}" title="პაროლის შეცვლა">{{ user.full_name or user.username }} · {{ role_names[user.role] }}</a>
       <form method="post" action="{{ url_for('logout') }}" class="inline">

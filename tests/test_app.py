@@ -71,7 +71,7 @@ def test_booking_flow_and_group_report(admin):
     # dashboard on that date shows occupied
     html = admin.get("/?date=2027-01-11").get_data(as_text=True)
     assert "სუხიშვილები" in html
-    assert admin.get("/reports.csv?group=სუხიშვილები").status_code == 200
+    assert admin.get("/reports.xlsx?group=სუხიშვილები").data[:2] == b"PK"
 
 
 def test_operator_cannot_manage_rooms_or_prices(app, admin):
@@ -127,8 +127,38 @@ def test_period_reports(admin):
     assert "ლაშა" in admin.get("/reports/extend" + q).get_data(as_text=True)
     html = admin.get("/reports/meals" + q).get_data(as_text=True)
     assert "120 ₾" in html  # 3 nights * 2 people * 20
-    for kind in ("occupancy", "rooms", "departures", "cars", "extend", "meals"):
-        r = admin.get(f"/reports/{kind}.csv" + q)
-        assert r.status_code == 200 and r.mimetype == "text/csv"
+    for kind in ("occupancy", "rooms", "departures", "cars", "extend", "meals", "finance"):
+        r = admin.get(f"/reports/{kind}.xlsx" + q)
+        assert r.status_code == 200 and r.data[:2] == b"PK"
     assert admin.get("/reports/nope").status_code == 404
     assert admin.get("/reports/occupancy").status_code == 200
+
+
+def test_calendar_audit_backup_discount_cancel(app, admin):
+    post(admin, "/rooms/1/edit", {"name": "ნომერი 1", "price": "100", "meal_price": "0", "active": "1"})
+    r = post(admin, "/bookings/new", {"room_id": "1", "check_in": "2027-05-02", "check_out": "2027-05-05",
+                                      "people": "1", "discount": "50", "deposit": "80", "deposit_paid": "1",
+                                      "guest_first": ["მარიამი"], "guest_last": [""], "guest_pid": [""],
+                                      "guest_phone": [""]})
+    bid = r.headers["Location"].rsplit("/", 1)[1]
+    assert "250 ₾" in admin.get(f"/bookings/{bid}").get_data(as_text=True)  # 300 - 50
+    html = admin.get("/reports/calendar?month=2027-05").get_data(as_text=True)
+    assert "მარ" in html and "02.05.2027" in html and "31.05.2027" in html
+    assert admin.get("/reports/calendar.xlsx?month=2027-05").data[:2] == b"PK"
+    # cancel: deposit stays as income
+    post(admin, f"/bookings/{bid}/status", {"action": "cancel"}, page=f"/bookings/{bid}")
+    html = admin.get("/reports/finance?date_from=2027-05-01&date_to=2027-05-31").get_data(as_text=True)
+    assert "80 ₾" in html
+    # audit log
+    html = admin.get("/audit").get_data(as_text=True)
+    assert "ჯავშნის შექმნა" in html and "ჯავშნის გაუქმება" in html and "ნომრის შეცვლა" in html
+    # backups
+    r = admin.get("/backup/download.sql")
+    assert b"CREATE TABLE" in r.data and "მარიამი".encode() in r.data
+    html = admin.get("/backup").get_data(as_text=True)
+    assert "hotel-" in html  # daily backup created
+    # operator cannot see audit / backup
+    post(admin, "/users/new", {"username": "op2", "role": "operator", "password": "secret1", "active": "1"})
+    op = app.test_client()
+    post(op, "/login", {"username": "op2", "password": "secret1"})
+    assert op.get("/audit").status_code == 403 and op.get("/backup/download.sql").status_code == 403

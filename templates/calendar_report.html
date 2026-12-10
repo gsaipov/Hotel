@@ -5,10 +5,14 @@
 {% include "_report_tabs.html" %}
 <form class="filters card" method="get">
   <label>თვე<input type="month" name="month" value="{{ d_from.strftime('%Y-%m') }}" onchange="this.form.submit()"></label>
+  <label>ხედი<select name="view" onchange="this.form.submit()">
+    <option value="rooms" {{ 'selected' if view == 'rooms' }}>ჰორიზონტალურად თარიღები, ვერტიკალურად ნომრები</option>
+    <option value="dates" {{ 'selected' if view == 'dates' }}>ჰორიზონტალურად ნომრები, ვერტიკალურად თარიღები</option>
+  </select></label>
   <div class="actions">
-    <a class="btn" href="{{ url_for('period_report', kind='calendar', month=prev_m) }}">‹ წინა თვე</a>
-    <a class="btn" href="{{ url_for('period_report', kind='calendar', month=next_m) }}">შემდეგი თვე ›</a>
-    <a class="btn" href="{{ url_for('period_report_xlsx', kind='calendar', month=d_from.strftime('%Y-%m')) }}">Excel</a>
+    <a class="btn" href="{{ url_for('period_report', kind='calendar', month=prev_m, view=view) }}">‹ წინა თვე</a>
+    <a class="btn" href="{{ url_for('period_report', kind='calendar', month=next_m, view=view) }}">შემდეგი თვე ›</a>
+    <a class="btn" href="{{ url_for('period_report_xlsx', kind='calendar', month=d_from.strftime('%Y-%m'), view=view) }}">Excel</a>
     <button type="button" class="btn" onclick="window.print()">ბეჭდვა / PDF</button>
   </div>
 </form>
@@ -21,6 +25,36 @@
   <span class="calmark">◀</span> წინა სტუმარი გადის
 </div>
 <div class="calwrap">
+{% macro cell(c, room, date) -%}
+  <td class="c {{ c.state }} {{ 'ext' if c.extend and c.state != 'free' }}" title="{{ date|d }} · {{ c.title }}">
+    {%- if c.booking_id -%}
+      <a href="{{ url_for('booking_detail', booking_id=c.booking_id) }}">{{ c.label }}{% if c.extend %}*{% endif %}</a>
+    {%- else -%}
+      <a href="{{ url_for('booking_new', room_id=room.id, check_in=date) }}">{% if c.out %}◀{% endif %}</a>
+    {%- endif -%}
+  </td>
+{%- endmacro %}
+{% if view == 'rooms' %}
+<table class="cal byroom">
+  <thead><tr>
+    <th class="cdate">ნომერი</th>
+    {% for row in data.rows %}
+      <th class="cday {{ 'weekend' if row.weekday >= 5 }} {{ 'todaycol' if row.date == today.isoformat() }}">{{ row.date[8:10] }}<br><small>{{ weekdays[row.weekday] }}</small></th>
+    {% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for room in data.rooms %}{% set ri = loop.index0 %}
+    <tr><th class="cdate">{{ room.name }}</th>
+      {% for row in data.rows %}{{ cell(row.cells[ri], room, row.date) }}{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><th class="cdate">დაკავებული</th>{% for row in data.rows %}<td class="csum">{{ row.occupied }}</td>{% endfor %}</tr>
+    <tr><th class="cdate">თავისუფალი</th>{% for row in data.rows %}<td class="csum">{{ row.free }}</td>{% endfor %}</tr>
+  </tfoot>
+</table>
+{% else %}
 <table class="cal">
   <thead><tr>
     <th class="cdate">თარიღი</th>
@@ -31,21 +65,13 @@
   {% for row in data.rows %}
     <tr class="{{ 'weekend' if row.weekday >= 5 }} {{ 'todayrow' if row.date == today.isoformat() }}">
       <th class="cdate">{{ row.date|d }}</th>
-      {% for c in row.cells %}
-        {% set room = data.rooms[loop.index0] %}
-        <td class="c {{ c.state }} {{ 'ext' if c.extend and c.state != 'free' }}" title="{{ c.title }}">
-          {%- if c.booking_id -%}
-            <a href="{{ url_for('booking_detail', booking_id=c.booking_id) }}">{{ c.label }}{% if c.extend %}*{% endif %}</a>
-          {%- else -%}
-            <a href="{{ url_for('booking_new', room_id=room.id, check_in=row.date) }}">{% if c.out %}◀{% endif %}</a>
-          {%- endif -%}
-        </td>
-      {% endfor %}
+      {% for c in row.cells %}{{ cell(c, data.rooms[loop.index0], row.date) }}{% endfor %}
       <td class="csum">{{ row.occupied }}</td><td class="csum">{{ row.free }}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
+{% endif %}
 </div>
 <p class="muted small">დაკავებულ უჯრაზე დაჭერით იხსნება ჯავშანი, თავისუფალზე — ახალი ჯავშანი იმ ნომრით და თარიღით. სახელის პირველი ასოები ჩანს უჯრაში, სრული ინფორმაცია მაუსის მიტანისას.</p>
 {% endblock %}

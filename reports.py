@@ -389,7 +389,19 @@ def calendar(d_from, d_to):
     return {"rooms": rooms, "rows": rows}
 
 
-def calendar_xlsx(title, period, data):
+def _cell_text(c):
+    text = c["label"]
+    if c["state"] == "arrive":
+        text = "▶" + text
+    if c["extend"] and c["state"] != "free":
+        text += "*"
+    if c["out"] and c["state"] == "free":
+        text = "◀"
+    return text
+
+
+def calendar_xlsx(title, period, data, by_rooms=True):
+    """by_rooms=True: rows = rooms, columns = dates; otherwise rows = dates, columns = rooms."""
     import io
     from datetime import date as _date
 
@@ -404,36 +416,46 @@ def calendar_xlsx(title, period, data):
     ws.append([title, period])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append(["ნიშნები: სახელი = დაკავებული; ▶ = ჩამოდის; * = აპირებს გაგრძელებას; ◀ = წინა სტუმარი გადის"])
-    ws.append(["თარიღი"] + [r["name"] for r in data["rooms"]] + ["დაკავებული", "თავისუფალი"])
-    for c in ws[3]:
-        c.font = Font(bold=True)
-        c.alignment = Alignment(text_rotation=90, horizontal="center")
-    ws["A3"].alignment = Alignment()
-    for row in data["rows"]:
-        values = [_date.fromisoformat(row["date"])]
-        for c in row["cells"]:
-            text = c["label"]
-            if c["state"] == "arrive":
-                text = "▶" + text
-            if c["extend"] and c["state"] != "free":
-                text += "*"
-            if c["out"] and c["state"] == "free":
-                text = "◀"
-            values.append(text)
-        ws.append(values + [row["occupied"], row["free"]])
-        r = ws.max_row
-        ws.cell(r, 1).number_format = "DD.MM.YYYY"
-        for i, c in enumerate(row["cells"], start=2):
-            ws.cell(r, i).fill = PatternFill("solid", fgColor=fills[c["state"]])
-            ws.cell(r, i).alignment = Alignment(horizontal="center")
-    ws.column_dimensions["A"].width = 12
-    for i in range(2, len(data["rooms"]) + 2):
-        ws.column_dimensions[get_column_letter(i)].width = 5
+    rooms, rows = data["rooms"], data["rows"]
+
+    def paint(r, col, c):
+        cell = ws.cell(r, col)
+        cell.fill = PatternFill("solid", fgColor=fills[c["state"]])
+        cell.alignment = Alignment(horizontal="center")
+
+    if by_rooms:
+        ws.append(["ნომერი"] + [_date.fromisoformat(x["date"]) for x in rows])
+        for i in range(2, len(rows) + 2):
+            ws.cell(3, i).number_format = "DD.MM"
+            ws.cell(3, i).alignment = Alignment(text_rotation=90, horizontal="center")
+            ws.cell(3, i).font = Font(bold=True)
+        for ri, room in enumerate(rooms):
+            ws.append([room["name"]] + [_cell_text(x["cells"][ri]) for x in rows])
+            for j, x in enumerate(rows, start=2):
+                paint(ws.max_row, j, x["cells"][ri])
+        ws.append(["დაკავებული"] + [x["occupied"] for x in rows])
+        ws.append(["თავისუფალი"] + [x["free"] for x in rows])
+        ws.column_dimensions["A"].width = 14
+        for i in range(2, len(rows) + 2):
+            ws.column_dimensions[get_column_letter(i)].width = 5
+    else:
+        ws.append(["თარიღი"] + [r["name"] for r in rooms] + ["დაკავებული", "თავისუფალი"])
+        for c in ws[3]:
+            c.font = Font(bold=True)
+            c.alignment = Alignment(text_rotation=90, horizontal="center")
+        ws["A3"].alignment = Alignment()
+        for x in rows:
+            ws.append([_date.fromisoformat(x["date"])] + [_cell_text(c) for c in x["cells"]] + [x["occupied"], x["free"]])
+            ws.cell(ws.max_row, 1).number_format = "DD.MM.YYYY"
+            for i, c in enumerate(x["cells"], start=2):
+                paint(ws.max_row, i, c)
+        ws.column_dimensions["A"].width = 12
+        for i in range(2, len(rooms) + 2):
+            ws.column_dimensions[get_column_letter(i)].width = 5
     ws.freeze_panes = "B4"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
-
 
 BUILDERS = {
     "occupancy": occupancy,

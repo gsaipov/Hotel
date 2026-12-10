@@ -175,3 +175,12 @@ table.cal tr.weekend .cdate { color: #b42318; }
 table.cal tr.todayrow .cdate { background: #dbeafe; }
 .calmark { font-weight: 700; color: #8a5a00; }
 @media print { .calwrap { max-height: none; overflow: visible; } table.cal { font-size: 7px; } table.cal td.c a { min-width: 14px; height: 14px; line-height: 14px; } }
+table.cal .cday { min-width: 34px; padding: .2rem 0; line-height: 1.1; }
+table.cal .cday small { font-weight: 400; font-size: .65rem; }
+table.cal .cday.weekend { color: #b42318; }
+table.cal .cday.todaycol { background: #dbeafe; }
+table.cal.byroom td.c a { min-width: 34px; }
+table.cal tfoot th, table.cal tfoot td { position: sticky; background: #fafbfc; font-weight: 600; }
+table.cal tfoot tr:first-child th, table.cal tfoot tr:first-child td { bottom: 24px; }
+table.cal tfoot tr:last-child th, table.cal tfoot tr:last-child td { bottom: 0; }
+table.cal tfoot .cdate { z-index: 3; }

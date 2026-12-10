@@ -1011,7 +1011,9 @@ def register_routes(app):
         if kind == "calendar":
             prev_m = (d_from - timedelta(days=1)).replace(day=1)
             next_m = (d_from + timedelta(days=32)).replace(day=1)
-            return render_template("calendar_report.html", kind=kind, kinds=rep.KINDS, data=data,
+            view = "dates" if request.args.get("view") == "dates" else "rooms"
+            return render_template("calendar_report.html", kind=kind, kinds=rep.KINDS, data=data, view=view,
+                                   weekdays=["ორ", "სა", "ოთ", "ხუ", "პა", "შა", "კვ"],
                                    title=dict(rep.KINDS)[kind], d_from=d_from, d_to=d_to,
                                    month_name=f"{MONTHS[d_from.month - 1]} {d_from.year}",
                                    prev_m=prev_m.strftime("%Y-%m"), next_m=next_m.strftime("%Y-%m"))
@@ -1029,7 +1031,8 @@ def register_routes(app):
         d_from, d_to = report_period(kind)
         data = rep.BUILDERS[kind](d_from, d_to)
         if kind == "calendar":
-            content = rep.calendar_xlsx("თვის ცხრილი", f"{fmt_date(d_from)} – {fmt_date(d_to)}", data)
+            content = rep.calendar_xlsx("თვის ცხრილი", f"{fmt_date(d_from)} – {fmt_date(d_to)}", data,
+                                        by_rooms=request.args.get("view") != "dates")
             return xlsx_response(content, f"calendar-{d_from.strftime('%Y-%m')}.xlsx")
         content = rep.to_xlsx(dict(rep.KINDS)[kind], f"{fmt_date(d_from)} – {fmt_date(d_to)}", data)
         return xlsx_response(content, f"report-{kind}-{d_from.isoformat()}.xlsx")

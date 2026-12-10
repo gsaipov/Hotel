@@ -145,6 +145,8 @@ def test_calendar_audit_backup_discount_cancel(app, admin):
     html = admin.get("/reports/calendar?month=2027-05").get_data(as_text=True)
     assert "მარ" in html and "02.05.2027" in html and "31.05.2027" in html
     assert admin.get("/reports/calendar.xlsx?month=2027-05").data[:2] == b"PK"
+    assert admin.get("/reports/calendar.xlsx?month=2027-05&view=dates").data[:2] == b"PK"
+    assert "მარ" in admin.get("/reports/calendar?month=2027-05&view=dates").get_data(as_text=True)
     # cancel: deposit stays as income
     post(admin, f"/bookings/{bid}/status", {"action": "cancel"}, page=f"/bookings/{bid}")
     html = admin.get("/reports/finance?date_from=2027-05-01&date_to=2027-05-31").get_data(as_text=True)

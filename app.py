@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from zoneinfo import ZoneInfo
 
-from flask import (Flask, Response, abort, flash, g, redirect, render_template,
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -132,6 +132,49 @@ def find_conflicts(room_id, check_in, check_out, exclude_id=None):
            AND check_in < ? AND check_out > ? AND id != ?""",
         (room_id, check_out.isoformat(), check_in.isoformat(), exclude_id or 0),
     ).fetchall()
+
+
+def room_availability(check_in, check_out, exclude_id=None):
+    """Status of every active room for a stay [check_in, check_out).
+
+    free           - nobody there and nobody leaves on check_in day
+    freeing        - previous guest leaves on check_in day
+    freeing_extend - previous guest leaves on check_in day but plans to extend
+    busy           - overlapping booking
+    """
+    db = get_db()
+    ci, co = check_in.isoformat(), check_out.isoformat()
+    rows = enrich(db.execute(
+        """SELECT * FROM bookings WHERE status = 'active' AND check_in < ? AND check_out >= ?
+           AND id != ? ORDER BY check_in""", (co, ci, exclude_id or 0)).fetchall())
+    by_room = {}
+    for b in rows:
+        by_room.setdefault(b["room_id"], []).append(b)
+    result = []
+    for room in db.execute("SELECT * FROM rooms WHERE active = 1 ORDER BY sort_order, id"):
+        bs = by_room.get(room["id"], [])
+        busy = [b for b in bs if b["check_out"] > ci]
+        leaving = [b for b in bs if b["check_out"] == ci]
+        who = None
+        if busy:
+            state, b = "busy", busy[0]
+            who = b
+        elif leaving:
+            b = leaving[0]
+            state = "freeing_extend" if b["plans_extend"] else "freeing"
+            who = b
+        else:
+            state = "free"
+        item = {"id": room["id"], "name": room["name"], "price": room["price"],
+                "meal_price": room["meal_price"], "state": state}
+        if who:
+            names = ", ".join(f"{x['first_name']} {x['last_name']}".strip() for x in who["guests"])
+            phone = next((x["phone"] for x in who["guests"] if x["phone"]), "")
+            item.update(booking_id=who["id"], guest=names or who["group_name"] or "", phone=phone,
+                        group=who["group_name"], from_date=fmt_date(who["check_in"]),
+                        until=fmt_date(who["check_out"]))
+        result.append(item)
+    return result
 
 
 def group_names():
@@ -704,6 +747,14 @@ def register_routes(app):
             db.commit()
             flash("ჯავშანი გაუქმდა." if new == "cancelled" else "ჯავშანი აღდგა.", "ok")
         return redirect(url_for("booking_detail", booking_id=booking_id))
+
+    @app.route("/api/availability")
+    def availability():
+        ci = parse_date(request.args.get("check_in"))
+        co = parse_date(request.args.get("check_out"))
+        if not ci or not co or co <= ci:
+            return jsonify({"error": "წასვლის თარიღი უნდა იყოს ჩამოსვლის შემდეგ."}), 400
+        return jsonify({"rooms": room_availability(ci, co, parse_int(request.args.get("exclude")) or None)})
 
     @app.route("/bookings/<int:booking_id>/paid", methods=["POST"])
     def booking_paid(booking_id):

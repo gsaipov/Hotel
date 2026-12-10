@@ -90,3 +90,19 @@ def test_operator_cannot_manage_rooms_or_prices(app, admin):
 
 def test_csrf_required(admin):
     assert admin.post("/rooms/bulk-price", data={"price": "5"}).status_code == 400
+
+
+def test_availability_states(admin):
+    def book(room, ci, co, extend=False):
+        data = {"room_id": str(room), "check_in": ci, "check_out": co, "people": "1"}
+        if extend:
+            data["plans_extend"] = "1"
+        assert post(admin, "/bookings/new", data).status_code == 302
+    book(1, "2027-03-01", "2027-03-05")               # leaves on 5th
+    book(2, "2027-03-01", "2027-03-05", extend=True)  # leaves on 5th, may extend
+    book(3, "2027-03-04", "2027-03-08")               # overlaps
+    data = admin.get("/api/availability?check_in=2027-03-05&check_out=2027-03-07").get_json()
+    states = {r["id"]: r["state"] for r in data["rooms"]}
+    assert states[1] == "freeing" and states[2] == "freeing_extend"
+    assert states[3] == "busy" and states[4] == "free"
+    assert admin.get("/api/availability?check_in=2027-03-05&check_out=2027-03-05").status_code == 400

@@ -28,6 +28,18 @@
     {% if not is_admin %}<small class="muted">ფასს ცვლის ადმინისტრატორი.</small>{% endif %}
   </div>
 
+  <div class="card" id="availability" data-url="{{ url_for('availability') }}" data-exclude="{{ booking.id if booking else '' }}">
+    <h2>ნომრის არჩევა <small class="muted" id="avail-dates"></small></h2>
+    <div class="legend">
+      <span class="dot free"></span>თავისუფალი
+      <span class="dot freeing"></span>ამ თარიღზე გადიან
+      <span class="dot extend"></span>გადიან, მაგრამ აგრძელებენ
+      <span class="dot busy"></span>დაკავებული
+    </div>
+    <div id="avail-body" class="muted">აირჩიეთ ჩამოსვლის და წასვლის თარიღები.</div>
+    <div id="avail-warning" class="flash warn" hidden></div>
+  </div>
+
   <div class="card">
     <h2>კვება და მანქანა</h2>
     <div class="grid">
@@ -84,7 +96,7 @@
     <p class="muted">მონიშნული ნომრები დაიჯავშნება იგივე თარიღებით, ჯგუფით, ადამიანების რაოდენობით და კვებით. თითოეულს თავისი ფასი ექნება. სტუმრები მიება მხოლოდ პირველ ნომერს.</p>
     <div class="roomchecks">
       {% for r in rooms %}
-      <label class="check"><input type="checkbox" name="extra_rooms" value="{{ r.id }}" {{ 'checked' if r.id in form.extra_rooms }}> {{ r.name }}</label>
+      <label class="check" data-room="{{ r.id }}"><input type="checkbox" name="extra_rooms" value="{{ r.id }}" {{ 'checked' if r.id in form.extra_rooms }}> <span>{{ r.name }}</span></label>
       {% endfor %}
     </div>
   </details>

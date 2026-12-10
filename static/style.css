@@ -133,3 +133,10 @@ dd { margin: 0; }
 .roomchecks label.freeing_extend span { background: #fde68a; }
 .roomchecks label.busy { opacity: .45; }
 .roomchecks label span { padding: .05rem .35rem; border-radius: 4px; }
+
+/* რეპორტების ჩანართები */
+.tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: 1rem; }
+.tabs a { padding: .45rem .75rem; border-radius: 7px; background: #fff; border: 1px solid var(--line); color: var(--text); font-size: .9rem; }
+.tabs a.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
+tr.warnrow td { background: #fff8e1; }

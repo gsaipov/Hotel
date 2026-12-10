@@ -3,6 +3,7 @@
 {% block title %}რეპორტები{% endblock %}
 {% block content %}
 <h1>რეპორტები</h1>
+{% set kind = "groups" %}{% include "_report_tabs.html" %}
 <form class="filters card" method="get">
   <label>ჯგუფი<select name="group"><option value="">ყველა</option>
     {% for gname in groups %}<option {{ 'selected' if f.group == gname }}>{{ gname }}</option>{% endfor %}

@@ -106,3 +106,29 @@ def test_availability_states(admin):
     assert states[1] == "freeing" and states[2] == "freeing_extend"
     assert states[3] == "busy" and states[4] == "free"
     assert admin.get("/api/availability?check_in=2027-03-05&check_out=2027-03-05").status_code == 400
+
+
+def test_period_reports(admin):
+    post(admin, "/rooms/1/edit", {"name": "ნომერი 1", "price": "100", "meal_price": "20", "active": "1"})
+    post(admin, "/bookings/new", {"room_id": "1", "check_in": "2027-04-01", "check_out": "2027-04-04",
+                                  "people": "2", "meals": "1", "has_car": "1", "car_plate": "TT-001-TT",
+                                  "plans_extend": "1", "group_name": "სუხიშვილები",
+                                  "guest_first": ["ლაშა"], "guest_last": ["ხუციშვილი"], "guest_pid": [""],
+                                  "guest_phone": ["577000111"]})
+    post(admin, "/bookings/new", {"room_id": "2", "check_in": "2027-04-02", "check_out": "2027-04-03", "people": "1"})
+    q = "?date_from=2027-04-01&date_to=2027-04-03"
+    html = admin.get("/reports/occupancy" + q).get_data(as_text=True)
+    assert "დაკავებული ღამეები" in html and "<b>4</b>" in html  # 3 nights room 1 + 1 night room 2
+    html = admin.get("/reports/rooms" + q).get_data(as_text=True)
+    assert "ნომერი 1" in html and "<b>50</b>" in html  # 50 rooms free whole period
+    assert "ლაშა" in admin.get("/reports/departures?date_from=2027-04-04&date_to=2027-04-04").get_data(as_text=True)
+    html = admin.get("/reports/cars" + q).get_data(as_text=True)
+    assert "TT-001-TT" in html and "ხუციშვილი" in html and "577000111" in html
+    assert "ლაშა" in admin.get("/reports/extend" + q).get_data(as_text=True)
+    html = admin.get("/reports/meals" + q).get_data(as_text=True)
+    assert "120 ₾" in html  # 3 nights * 2 people * 20
+    for kind in ("occupancy", "rooms", "departures", "cars", "extend", "meals"):
+        r = admin.get(f"/reports/{kind}.csv" + q)
+        assert r.status_code == 200 and r.mimetype == "text/csv"
+    assert admin.get("/reports/nope").status_code == 404
+    assert admin.get("/reports/occupancy").status_code == 200

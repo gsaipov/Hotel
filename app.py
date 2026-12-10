@@ -12,6 +12,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db as dbm
+import reports as rep
 from db import get_db
 
 TZ = ZoneInfo(os.environ.get("HOTEL_TZ", "Asia/Tbilisi"))
@@ -801,7 +802,7 @@ def register_routes(app):
                     by_group.setdefault(r["group_name"], []).append(r)
             groups_summary = [dict(sum_rows(v), name=k) for k, v in sorted(by_group.items())]
         rooms_list = get_db().execute("SELECT id, name FROM rooms ORDER BY sort_order, id").fetchall()
-        return render_template("reports.html", f=f, rows=rows if filtered else [],
+        return render_template("reports.html", f=f, rows=rows if filtered else [], kinds=rep.KINDS,
                                totals=sum_rows(rows), groups=group_names(), rooms=rooms_list,
                                groups_summary=groups_summary, filtered=filtered)
 
@@ -826,6 +827,45 @@ def register_routes(app):
             ])
         return Response(out.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": "attachment; filename=report.csv"})
+
+    def report_period():
+        d_from = parse_date(request.args.get("date_from")) or today()
+        d_to = parse_date(request.args.get("date_to")) or (d_from + timedelta(days=6))
+        if d_to < d_from:
+            d_to = d_from
+        if (d_to - d_from).days > 366:
+            d_to = d_from + timedelta(days=366)
+        return d_from, d_to
+
+    @app.route("/reports/<kind>")
+    def period_report(kind):
+        if kind not in rep.BUILDERS:
+            abort(404)
+        d_from, d_to = report_period()
+        data = rep.BUILDERS[kind](d_from, d_to)
+        return render_template("period_report.html", kind=kind, kinds=rep.KINDS, data=data,
+                               title=dict(rep.KINDS)[kind], d_from=d_from, d_to=d_to)
+
+    @app.route("/reports/<kind>.csv")
+    def period_report_csv(kind):
+        if kind not in rep.BUILDERS:
+            abort(404)
+        d_from, d_to = report_period()
+        data = rep.BUILDERS[kind](d_from, d_to)
+        out = io.StringIO()
+        out.write("\ufeff")
+        w = csv.writer(out)
+        w.writerow([dict(rep.KINDS)[kind], f"{fmt_date(d_from)} – {fmt_date(d_to)}"])
+        for label, value in data["summary"]:
+            w.writerow([label, value])
+        for t in data["tables"]:
+            w.writerow([])
+            w.writerow([t["title"]])
+            w.writerow([c[0] for c in t["columns"]])
+            for r in t["rows"]:
+                w.writerow([fmt_date(v) if c[1] == "date" else v for v, c in zip(r["cells"], t["columns"])])
+        return Response(out.getvalue(), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename=report-{kind}.csv"})
 
     # ------------------------------------------------------------ users
 

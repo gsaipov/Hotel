@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}სასტუმრო{% endblock %} · სასტუმრო</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% if user %}
+<header class="top">
+  <a class="brand" href="{{ url_for('dashboard') }}">🏨 სასტუმრო</a>
+  <input type="checkbox" id="navtoggle" class="navtoggle"><label for="navtoggle" class="burger">☰</label>
+  <nav>
+    {% set ep = request.endpoint or '' %}
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep == 'dashboard' }}">მიმოხილვა</a>
+    <a href="{{ url_for('bookings') }}" class="{{ 'on' if ep.startswith('booking') }}">ჯავშნები</a>
+    <a href="{{ url_for('rooms') }}" class="{{ 'on' if ep.startswith('room') }}">ნომრები</a>
+    <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">რეპორტები</a>
+    {% if is_admin %}<a href="{{ url_for('users') }}" class="{{ 'on' if ep.startswith('user') }}">მომხმარებლები</a>{% endif %}
+    <span class="who">
+      <a href="{{ url_for('change_password') }}" title="პაროლის შეცვლა">{{ user.full_name or user.username }} · {{ role_names[user.role] }}</a>
+      <form method="post" action="{{ url_for('logout') }}" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <button class="link">გასვლა</button>
+      </form>
+    </span>
+  </nav>
+</header>
+{% endif %}
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

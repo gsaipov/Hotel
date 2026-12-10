@@ -1,0 +1,92 @@
+import os
+import re
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["HOTEL_NO_AUTOAPP"] = "1"
+from app import calc, create_app  # noqa: E402
+
+
+@pytest.fixture
+def app(tmp_path):
+    return create_app({"DATABASE": str(tmp_path / "t.db"), "SECRET_KEY": "test", "TESTING": True})
+
+
+def csrf(client, url="/login"):
+    html = client.get(url).get_data(as_text=True)
+    return re.search(r'name="_csrf" value="([^"]+)"', html).group(1)
+
+
+def post(client, url, data, page=None):
+    data = dict(data, _csrf=csrf(client, page or url))
+    return client.post(url, data=data)
+
+
+@pytest.fixture
+def admin(app):
+    c = app.test_client()
+    r = post(c, "/setup", {"username": "admin", "full_name": "ადმინი", "password": "secret1", "password2": "secret1"})
+    assert r.status_code == 302
+    return c
+
+
+def test_calc():
+    b = {"check_in": "2026-12-10", "check_out": "2026-12-13", "price": 100, "meal_price": 20,
+         "meals": 1, "people": 2, "deposit": 50, "total_paid": 0, "deposit_paid": 1, "remaining_paid": 0}
+    r = calc(b)
+    assert r["nights"] == 3 and r["room_total"] == 300 and r["meal_total"] == 120
+    assert r["total"] == 420 and r["remaining"] == 370 and r["received"] == 50 and r["unpaid"] == 370
+
+
+def test_setup_seeds_52_rooms_and_requires_login(app):
+    c = app.test_client()
+    assert c.get("/").headers["Location"].endswith("/setup")
+    post(c, "/setup", {"username": "a", "password": "secret1", "password2": "secret1"})
+    html = c.get("/rooms").get_data(as_text=True)
+    assert "ნომერი 52" in html and "ნომერი 53" not in html
+    c2 = app.test_client()
+    assert "/login" in c2.get("/rooms").headers["Location"]
+
+
+def test_booking_flow_and_group_report(admin):
+    post(admin, "/rooms/1/edit", {"name": "ნომერი 1", "price": "100", "meal_price": "20", "active": "1"})
+    r = post(admin, "/bookings/new", {
+        "room_id": "1", "check_in": "2027-01-10", "check_out": "2027-01-12", "people": "2", "meals": "1",
+        "has_car": "1", "car_plate": "AB-123-CD", "deposit": "40", "deposit_paid": "1",
+        "group_name": "სუხიშვილები", "guest_first": ["გიორგი", "ნინო"], "guest_last": ["ბერიძე", ""],
+        "guest_pid": ["01001012345", ""], "guest_phone": ["555123456", ""], "extra_rooms": ["2", "3"],
+        "price": "100", "meal_price": "20"})
+    assert r.status_code == 302
+    html = admin.get("/reports?group=სუხიშვილები").get_data(as_text=True)
+    assert "ნომერი 1" in html and "ნომერი 2" in html and "ნომერი 3" in html
+    assert "280 ₾" in html  # 2 nights * 100 + 2*2*20
+    # overlap is rejected
+    r = post(admin, "/bookings/new", {"room_id": "1", "check_in": "2027-01-11", "check_out": "2027-01-15",
+                                      "people": "1", "deposit": ""})
+    assert "დაკავებულია" in r.get_data(as_text=True)
+    # search by personal id
+    assert "გიორგი" in admin.get("/bookings?q=01001012345").get_data(as_text=True)
+    # dashboard on that date shows occupied
+    html = admin.get("/?date=2027-01-11").get_data(as_text=True)
+    assert "სუხიშვილები" in html
+    assert admin.get("/reports.csv?group=სუხიშვილები").status_code == 200
+
+
+def test_operator_cannot_manage_rooms_or_prices(app, admin):
+    post(admin, "/rooms/1/edit", {"name": "ნომერი 1", "price": "100", "meal_price": "0", "active": "1"})
+    post(admin, "/users/new", {"username": "op", "full_name": "ოპ", "role": "operator", "password": "secret1", "active": "1"})
+    op = app.test_client()
+    post(op, "/login", {"username": "op", "password": "secret1"})
+    assert op.get("/rooms/new").status_code == 403
+    assert op.get("/users").status_code == 403
+    r = post(op, "/bookings/new", {"room_id": "1", "check_in": "2027-02-01", "check_out": "2027-02-03",
+                                   "people": "1", "price": "1"}, page="/bookings/new")
+    assert r.status_code == 302
+    html = op.get(r.headers["Location"]).get_data(as_text=True)
+    assert "200 ₾" in html  # operator's price override ignored
+
+
+def test_csrf_required(admin):
+    assert admin.post("/rooms/bulk-price", data={"price": "5"}).status_code == 400

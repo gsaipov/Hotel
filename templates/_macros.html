@@ -1,0 +1,49 @@
+{% macro guest_names(b) -%}
+  {%- for x in b.guests %}{{ x.first_name }} {{ x.last_name }}{% if not loop.last %}, {% endif %}{% endfor -%}
+{%- endmacro %}
+
+{% macro pay_badges(b) -%}
+  {% if b.total_paid or b.unpaid <= 0 %}<span class="badge ok">გადახდილია</span>
+  {% else %}
+    {% if b.deposit > 0 %}<span class="badge {{ 'ok' if b.deposit_paid else 'warn' }}">გარანტია {{ '✓' if b.deposit_paid else '✗' }}</span>{% endif %}
+    <span class="badge {{ 'ok' if b.remaining_paid else 'warn' }}">დარჩენილი {{ '✓' if b.remaining_paid else '✗' }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{% macro booking_table(rows, totals=None, show_room=True) %}
+<div class="tablewrap">
+<table class="list">
+  <thead><tr>
+    {% if show_room %}<th>ნომერი</th>{% endif %}
+    <th>თარიღები</th><th>სტუმრები</th><th>ჯგუფი</th><th class="num">ადამ.</th>
+    <th>კვება</th><th class="num">ჯამი</th><th class="num">გადასახდელი</th><th>გადახდა</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for b in rows %}
+    <tr class="{{ 'cancelled' if b.status == 'cancelled' }}">
+      {% if show_room %}<td><a href="{{ url_for('room_detail', room_id=b.room_id) }}">{{ b.room_name }}</a></td>{% endif %}
+      <td class="nowrap">{{ b.check_in|d }} – {{ b.check_out|d }}<br><small>{{ b.nights }} ღამე</small></td>
+      <td>{{ guest_names(b) or '—' }}{% if b.has_car %} <span title="მანქანა {{ b.car_plate }}">🚗 {{ b.car_plate }}</span>{% endif %}
+        {% if b.plans_extend %}<span class="badge info">გააგრძელებს?</span>{% endif %}</td>
+      <td>{% if b.group_name %}<a href="{{ url_for('reports', group=b.group_name) }}">{{ b.group_name }}</a>{% endif %}</td>
+      <td class="num">{{ b.people }}</td>
+      <td>{{ '🍽 კი' if b.meals else '—' }}</td>
+      <td class="num">{{ b.total|money }}</td>
+      <td class="num {{ 'due' if b.unpaid > 0 }}">{{ b.unpaid|money }}</td>
+      <td>{% if b.status == 'cancelled' %}<span class="badge">გაუქმებული</span>{% else %}{{ pay_badges(b) }}{% endif %}</td>
+      <td><a class="btn small" href="{{ url_for('booking_detail', booking_id=b.id) }}">გახსნა</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="10" class="empty">ჯავშნები არ მოიძებნა.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if totals and rows %}
+  <tfoot><tr>
+    <td colspan="{{ 4 if show_room else 3 }}">სულ: {{ totals.count }} ჯავშანი, {{ totals.nights }} ღამე</td>
+    <td class="num">{{ totals.people }}</td><td></td>
+    <td class="num">{{ totals.total|money }}</td><td class="num">{{ totals.unpaid|money }}</td><td colspan="2"></td>
+  </tr></tfoot>
+  {% endif %}
+</table>
+</div>
+{% endmacro %}

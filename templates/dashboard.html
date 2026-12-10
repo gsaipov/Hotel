@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import guest_names %}
+{% block title %}მიმოხილვა{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>მიმოხილვა</h1>
+  <form class="daypick" method="get">
+    <a class="btn small" href="{{ url_for('dashboard', date=prev_day.isoformat()) }}">‹</a>
+    <input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()">
+    <a class="btn small" href="{{ url_for('dashboard', date=next_day.isoformat()) }}">›</a>
+    {% if day != today %}<a class="btn small" href="{{ url_for('dashboard') }}">დღეს</a>{% endif %}
+  </form>
+</div>
+
+<div class="stats">
+  <div class="stat"><b>{{ stats.free }}</b><span>თავისუფალი</span></div>
+  <div class="stat busy"><b>{{ stats.occupied }}</b><span>დაკავებული</span></div>
+  <div class="stat"><b>{{ stats.arriving }}</b><span>ჩამოდის</span></div>
+  <div class="stat"><b>{{ stats.departing }}</b><span>მიდის</span></div>
+  <div class="stat"><b>{{ stats.people }}</b><span>სტუმარი</span></div>
+  <div class="stat"><b>{{ stats.meals }}</b><span>კვება (ადამ.)</span></div>
+  <div class="stat"><b>{{ stats.cars }}</b><span>მანქანა</span></div>
+  <div class="stat"><b>{{ stats.extend }}</b><span>გააგრძელებს?</span></div>
+</div>
+
+<div class="card month">
+  <h2>{{ month.name }}</h2>
+  <div class="row3">
+    <div><small>ჯავშნები</small><b>{{ month.count }}</b></div>
+    <div><small>ჯამი</small><b>{{ month.total|money }}</b></div>
+    <div><small>მიღებული</small><b>{{ month.received|money }}</b></div>
+    <div><small>გადასახდელი</small><b class="due">{{ month.unpaid|money }}</b></div>
+  </div>
+  <small class="muted">ითვლება ჯავშნები, რომელთა ჩამოსვლის თარიღი ამ თვეშია.</small>
+</div>
+
+<h2>ნომრები · {{ day|d }}</h2>
+<div class="legend">
+  <span class="dot free"></span>თავისუფალი <span class="dot arriving"></span>დღეს ჩამოდის
+  <span class="dot occupied"></span>დაკავებული <span class="badge warn">↗</span> დღეს მიდის
+</div>
+<div class="roomgrid">
+  {% for c in cards %}
+    {% set b = c.booking %}
+    {% if b %}
+      <a class="roomcard {{ c.state }}" href="{{ url_for('booking_detail', booking_id=b.id) }}">
+    {% else %}
+      <a class="roomcard free" href="{{ url_for('booking_new', room_id=c.room.id, check_in=day.isoformat()) }}">
+    {% endif %}
+      <div class="rname">{{ c.room.name }}{% if c.departing %} <span class="badge warn" title="დღეს გადის წინა სტუმარი">↗</span>{% endif %}</div>
+      {% if b %}
+        <div class="rinfo">{{ guest_names(b) or b.group_name or 'სტუმარი' }}</div>
+        <div class="rmeta">
+          👤{{ b.people }}{% if b.meals %} · 🍽{% endif %}{% if b.has_car %} · 🚗{% endif %}
+          · {{ b.check_out|d }}-მდე
+        </div>
+        <div class="rmeta">
+          {% if b.group_name and b.guests %}<span class="badge">{{ b.group_name }}</span>{% endif %}
+          {% if b.plans_extend %}<span class="badge info">გააგრძ.?</span>{% endif %}
+          {% if b.unpaid > 0 %}<span class="badge warn">{{ b.unpaid|money }}</span>{% endif %}
+        </div>
+      {% else %}
+        <div class="rinfo muted">თავისუფალი · + ჯავშანი</div>
+      {% endif %}
+    </a>
+  {% endfor %}
+</div>
+
+{% if arriving or departing %}
+<div class="twocol">
+  <div class="card"><h2>ჩამოდის</h2>
+    <ul class="plain">{% for b in arriving %}<li><a href="{{ url_for('booking_detail', booking_id=b.id) }}">{{ b.room_name }}</a> — {{ guest_names(b) or b.group_name or '—' }} ({{ b.people }})</li>{% else %}<li class="muted">არავინ</li>{% endfor %}</ul>
+  </div>
+  <div class="card"><h2>მიდის</h2>
+    <ul class="plain">{% for b in departing %}<li><a href="{{ url_for('booking_detail', booking_id=b.id) }}">{{ b.room_name }}</a> — {{ guest_names(b) or b.group_name or '—' }}{% if b.unpaid > 0 %} <span class="badge warn">გადასახდელი {{ b.unpaid|money }}</span>{% endif %}</li>{% else %}<li class="muted">არავინ</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

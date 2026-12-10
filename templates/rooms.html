@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}ნომრები{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>ნომრები ({{ rooms|selectattr('active')|list|length }})</h1>
+  {% if is_admin %}<a class="btn primary" href="{{ url_for('room_form') }}">+ ნომრის დამატება</a>{% endif %}
+</div>
+
+{% if is_admin %}
+<details class="card">
+  <summary>ყველა ნომრის ფასის ერთად შეცვლა</summary>
+  <form method="post" action="{{ url_for('rooms_bulk_price') }}" class="inlineform">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <label>ღამის ფასი<input name="price" inputmode="decimal" placeholder="არ შეიცვალოს"></label>
+    <label>კვების ფასი (1 ადამ.)<input name="meal_price" inputmode="decimal" placeholder="არ შეიცვალოს"></label>
+    <button class="btn">შეცვლა</button>
+  </form>
+  <small class="muted">ცარიელი ველი არ იცვლება. უკვე არსებული ჯავშნების ფასი უცვლელი რჩება.</small>
+</details>
+{% endif %}
+
+<div class="tablewrap">
+<table class="list">
+  <thead><tr><th>ნომერი</th><th class="num">ღამის ფასი</th><th class="num">კვება / ადამ.</th><th>დღეს</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rooms %}
+    <tr class="{{ 'cancelled' if not r.active }}">
+      <td><a href="{{ url_for('room_detail', room_id=r.id) }}">{{ r.name }}</a>{% if not r.active %} <span class="badge">არააქტიური</span>{% endif %}</td>
+      <td class="num">{{ r.price|money }}</td>
+      <td class="num">{{ r.meal_price|money }}</td>
+      <td>{% if r.busy %}<span class="badge warn">დაკავებული</span>{% else %}<span class="badge ok">თავისუფალი</span>{% endif %}</td>
+      <td class="nowrap">
+        <a class="btn small" href="{{ url_for('booking_new', room_id=r.id) }}">+ ჯავშანი</a>
+        {% if is_admin %}<a class="btn small" href="{{ url_for('room_form', room_id=r.id) }}">რედაქტირება</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

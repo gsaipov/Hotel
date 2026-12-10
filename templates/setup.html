@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}პირველი გაშვება{% endblock %}
+{% block content %}
+<div class="authbox card">
+  <h1>პირველი გაშვება</h1>
+  <p>შექმენით ადმინისტრატორის ანგარიში. შემდეგ ოპერატორებს „მომხმარებლების" გვერდიდან დაამატებთ.</p>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <label>მომხმარებლის სახელი (შესასვლელად)<input name="username" required autofocus></label>
+    <label>სახელი და გვარი<input name="full_name"></label>
+    <label>პაროლი (მინ. 6 სიმბოლო)<input type="password" name="password" required minlength="6"></label>
+    <label>გაიმეორეთ პაროლი<input type="password" name="password2" required minlength="6"></label>
+    <button class="btn primary wide">შექმნა</button>
+  </form>
+</div>
+{% endblock %}

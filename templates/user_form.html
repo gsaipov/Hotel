@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}მომხმარებელი{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ 'მომხმარებლის რედაქტირება' if u else 'ახალი მომხმარებელი' }}</h1>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <label>მომხმარებლის სახელი (შესასვლელად)<input name="username" value="{{ form.username }}" required></label>
+    <label>სახელი და გვარი<input name="full_name" value="{{ form.full_name }}"></label>
+    <label>როლი<select name="role">
+      {% for k, v in role_names.items() %}<option value="{{ k }}" {{ 'selected' if form.role == k }}>{{ v }}</option>{% endfor %}
+    </select></label>
+    <label>{{ 'ახალი პაროლი (ცარიელი = არ შეიცვალოს)' if u else 'პაროლი (მინ. 6 სიმბოლო)' }}
+      <input type="password" name="password" {{ '' if u else 'required' }} minlength="6" autocomplete="new-password"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if form.active }}> აქტიური</label>
+    <div class="actions"><button class="btn primary">შენახვა</button><a class="btn" href="{{ url_for('users') }}">გაუქმება</a></div>
+  </form>
+</div>
+{% endblock %}

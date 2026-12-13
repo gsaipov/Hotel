@@ -1,12 +1,10 @@
 # სასტუმროს აპლიკაცია
 
-პროექტის ყველა დოკუმენტი ინახება ფოლდერში [`docs/hotel_shota`](docs/hotel_shota):
+პროექტის ყველა დოკუმენტი ინახება რეპოზიტორიაში **gsaipov/docs**, ფოლდერში [`hotel_shota`](https://github.com/gsaipov/docs/tree/master/hotel_shota):
 
-- ტექნიკური დავალება: [TECHNICAL_SPEC.md](docs/hotel_shota/TECHNICAL_SPEC.md) და Word-ის ვერსია [ტექნიკური_დავალება.docx](docs/hotel_shota/ტექნიკური_დავალება.docx)
-- ტექნიკური დავალების სურათები: [docs/hotel_shota/images](docs/hotel_shota/images)
-- დემო ეკრანები და ფინანსური რეპორტის PDF: [docs/hotel_shota/demo](docs/hotel_shota/demo)
-- სხვა ეკრანის სურათები: [docs/hotel_shota/screenshots](docs/hotel_shota/screenshots)
+- ტექნიკური დავალება: [TECHNICAL_SPEC.md](https://github.com/gsaipov/docs/blob/master/hotel_shota/TECHNICAL_SPEC.md) და Word-ის ვერსია
+- სურათები, დემო ეკრანები და ფინანსური რეპორტის PDF
 
-ახალი დოკუმენტებიც ამავე ფოლდერში ატვირთეთ.
+ახალი დოკუმენტებიც იქ ატვირთეთ.
 
 აპლიკაციის სრული კოდი (პირველი ვერსია) შენახულია ბრენჩში [`code-archive`](../../tree/code-archive).

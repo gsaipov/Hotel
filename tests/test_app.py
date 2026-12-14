@@ -191,3 +191,20 @@ def test_deposit_and_plans_extend_are_required(admin):
     html = admin.get(f"/bookings/{bid}/edit").get_data(as_text=True)
     assert 'name="deposit" id="deposit" value="0"' in html
     assert 'name="plans_extend" value="0" checked' in html
+
+
+def test_calendar_print_shows_all_rooms_on_a4_pages(admin):
+    # 52 seeded rooms + 18 new ones = 70: every room must be in the printable version, not only the first page
+    for i in range(53, 71):
+        post(admin, "/rooms/new", {"name": f"ნომერი {i}", "price": "100", "meal_price": "0", "active": "1"})
+    html = admin.get("/reports/calendar?month=2027-05").get_data(as_text=True)
+    printable = html.split('<div class="calprint', 1)[1]
+    assert printable.count('<th class="pname">ნომერი ') == 70 and "ნომერი 70</th>" in printable
+    assert printable.count('<tr class="phead">') == 1 and printable.count('<tr class="pfoot">') == 1  # repeated by thead/tfoot
+    # dates horizontally: rooms are split into A4 pages of 30, each with the same header and footer
+    html = admin.get("/reports/calendar?month=2027-05&view=dates").get_data(as_text=True)
+    printable = html.split('<div class="calprint', 1)[1]
+    assert printable.count('<table class="pcal">') == 3
+    assert printable.count('<tr class="phead">') == 3 and printable.count('<tr class="pfoot">') == 3
+    assert "ნომრები 1–30 (სულ 70)" in printable and "ნომრები 61–70 (სულ 70)" in printable
+    assert printable.count('<th class="proom">') == 70

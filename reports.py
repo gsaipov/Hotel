@@ -350,6 +350,10 @@ def to_xlsx(title, period, data):
 
 # ---------------------------------------------------------------- თვის ცხრილი (თარიღები × ნომრები)
 
+# ბეჭდვისას (A4, თარიღები ვერტიკალურად) ერთ გვერდზე ამდენი ნომრის სვეტი ეტევა; დანარჩენი გადადის შემდეგ გვერდზე
+PRINT_ROOMS_PER_PAGE = 30
+
+
 def calendar(d_from, d_to):
     """Matrix: one row per date, one column per room; each cell = that night's status."""
     rooms = _active_rooms()

@@ -73,5 +73,71 @@
 </table>
 {% endif %}
 </div>
+
+{# ---------- ბეჭდვის / PDF-ის ვერსია: ყველა ნომერი, A4 გვერდებად, ყოველ გვერდზე ერთი და იგივე header და footer ---------- #}
+{% macro pcell(c) -%}
+  <td class="c {{ c.state }} {{ 'ext' if c.extend and c.state != 'free' }}">
+    {%- if c.state == 'free' -%}{% if c.out %}◀{% endif %}{%- else -%}{{ c.label }}{% if c.extend %}*{% endif %}{%- endif -%}
+  </td>
+{%- endmacro %}
+{% macro phead(cols, extra='') -%}
+  <tr class="phead"><th colspan="{{ cols }}">
+    <div class="ptitle"><b>თვის ცხრილი · {{ month_name }}</b><span>{{ d_from|d }} – {{ d_to|d }}{{ extra }}</span></div>
+    <div class="plegend">
+      <span class="dot free"></span>თავისუფალი <span class="dot arriving"></span>ჩამოდის <span class="dot occupied"></span>დაკავებული
+      <span class="calmark">*</span> აპირებს გაგრძელებას <span class="calmark">◀</span> წინა სტუმარი გადის
+    </div>
+  </th></tr>
+{%- endmacro %}
+{% macro pfoot(cols) -%}
+  <tfoot><tr class="pfoot"><td colspan="{{ cols }}">სასტუმრო · თვის ცხრილი · {{ month_name }} · სულ {{ data.rooms|length }} ნომერი · დაბეჭდილია {{ printed_at }}</td></tr></tfoot>
+{%- endmacro %}
+<div class="calprint {{ 'byroom' if view == 'rooms' else 'bydate' }}">
+{% if view == 'rooms' %}
+  {% set cols = data.rows|length + 1 %}
+  <table class="pcal">
+    <colgroup><col class="pname">{% for row in data.rows %}<col>{% endfor %}</colgroup>
+    <thead>
+      {{ phead(cols) }}
+      <tr class="pcols"><th class="pname">ნომერი</th>
+        {% for row in data.rows %}<th class="{{ 'weekend' if row.weekday >= 5 }}">{{ row.date[8:10] }}<br><small>{{ weekdays[row.weekday] }}</small></th>{% endfor %}
+      </tr>
+    </thead>
+    {{ pfoot(cols) }}
+    <tbody>
+    {% for room in data.rooms %}{% set ri = loop.index0 %}
+      <tr><th class="pname">{{ room.name }}</th>{% for row in data.rows %}{{ pcell(row.cells[ri]) }}{% endfor %}</tr>
+    {% endfor %}
+      <tr class="psum"><th class="pname">დაკავებული</th>{% for row in data.rows %}<td>{{ row.occupied }}</td>{% endfor %}</tr>
+      <tr class="psum"><th class="pname">თავისუფალი</th>{% for row in data.rows %}<td>{{ row.free }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+{% else %}
+  {% for start, chunk in room_pages %}
+  {% set fill = per_page - chunk|length %}{% set cols = per_page + 3 %}
+  <table class="pcal">
+    <colgroup><col class="pname">{% for r in chunk %}<col>{% endfor %}<col class="psumc"><col class="psumc">{% for _ in range(fill) %}<col>{% endfor %}</colgroup>
+    <thead>
+      {{ phead(cols, ' · ნომრები ' ~ (start + 1) ~ '–' ~ (start + chunk|length) ~ ' (სულ ' ~ data.rooms|length ~ ')') }}
+      <tr class="pcols"><th class="pname">თარიღი</th>
+        {% for r in chunk %}<th class="proom">{{ r.name|replace('ნომერი ', '') }}</th>{% endfor %}
+        <th>დაკ.</th><th>თავ.</th>{% for _ in range(fill) %}<th class="pfill"></th>{% endfor %}
+      </tr>
+    </thead>
+    {{ pfoot(cols) }}
+    <tbody>
+    {% for row in data.rows %}
+      <tr class="{{ 'weekend' if row.weekday >= 5 }}">
+        <th class="pname">{{ row.date|d }} <small>{{ weekdays[row.weekday] }}</small></th>
+        {% for r in chunk %}{{ pcell(row.cells[start + loop.index0]) }}{% endfor %}
+        <td class="psumv">{{ row.occupied }}</td><td class="psumv">{{ row.free }}</td>{% for _ in range(fill) %}<td class="pfill"></td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+{% endif %}
+</div>
+{% if view == 'dates' %}<style>@page { size: A4 landscape; }</style>{% endif %}
 <p class="muted small">დაკავებულ უჯრაზე დაჭერით იხსნება ჯავშანი, თავისუფალზე — ახალი ჯავშანი იმ ნომრით და თარიღით. სახელის პირველი ასოები ჩანს უჯრაში, სრული ინფორმაცია მაუსის მიტანისას.</p>
 {% endblock %}

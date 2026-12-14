@@ -702,8 +702,10 @@ def register_routes(app):
         form = {k: request.form.get(k, "").strip() for k in
                 ("room_id", "check_in", "check_out", "price", "meal_price", "people",
                  "car_plate", "deposit", "discount", "group_name", "notes")}
-        for k in ("meals", "has_car", "total_paid", "deposit_paid", "remaining_paid", "plans_extend"):
+        for k in ("meals", "has_car", "total_paid", "deposit_paid", "remaining_paid"):
             form[k] = 1 if request.form.get(k) else 0
+        # required yes/no answer: "1" = yes, "0" = no, anything else = not answered
+        form["plans_extend"] = {"1": 1, "0": 0}.get(request.form.get("plans_extend", "").strip())
         firsts = request.form.getlist("guest_first")
         lasts = request.form.getlist("guest_last")
         pids = request.form.getlist("guest_pid")
@@ -738,9 +740,13 @@ def register_routes(app):
             return "ადამიანების რაოდენობა უნდა იყოს მთელი რიცხვი.", None
         if form["meals"] and people < 1:
             return "კვებისთვის მიუთითეთ ადამიანების რაოდენობა.", None
+        if form["deposit"] == "":
+            return "შეიყვანეთ გარანტიის თანხა (სავალდებულოა).", None
         deposit = parse_money(form["deposit"])
         if deposit is None:
             return "გარანტიის თანხა უნდა იყოს დადებითი რიცხვი.", None
+        if form["plans_extend"] is None:
+            return "მიუთითეთ, აპირებს თუ არა სტუმარი გაგრძელებას (სავალდებულოა).", None
         discount = parse_money(form.get("discount", ""))
         if discount is None:
             return "ფასდაკლება უნდა იყოს დადებითი რიცხვი.", None
@@ -842,7 +848,7 @@ def register_routes(app):
             "check_out": (ci + timedelta(days=1)).isoformat(),
             "price": room["price"] if room else "", "meal_price": room["meal_price"] if room else "",
             "people": "1", "meals": 0, "has_car": 0, "car_plate": "", "deposit": "", "discount": "",
-            "total_paid": 0, "deposit_paid": 0, "remaining_paid": 0, "plans_extend": 0,
+            "total_paid": 0, "deposit_paid": 0, "remaining_paid": 0, "plans_extend": None,
             "group_name": request.args.get("group", ""), "notes": "", "guests": [], "extra_rooms": [],
         }
         return booking_form_context(form)

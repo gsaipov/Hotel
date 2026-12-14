@@ -29,7 +29,7 @@ details.card summary { cursor: pointer; font-weight: 600; }
 label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); margin-bottom: .7rem; }
 label.check { flex-direction: row; align-items: center; color: var(--text); font-size: .95rem; gap: .5rem; }
 input, select, textarea { font: inherit; padding: .55rem .6rem; border: 1px solid #c8ced6; border-radius: 7px; background: #fff; color: var(--text); width: 100%; }
-input[type=checkbox] { width: 1.2rem; height: 1.2rem; }
+input[type=checkbox], input[type=radio] { width: 1.2rem; height: 1.2rem; }
 input[readonly] { background: #f1f3f5; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 1rem; align-items: end; }
 .inlineform { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: end; margin-top: .8rem; }
@@ -184,3 +184,7 @@ table.cal tfoot th, table.cal tfoot td { position: sticky; background: #fafbfc; 
 table.cal tfoot tr:first-child th, table.cal tfoot tr:first-child td { bottom: 24px; }
 table.cal tfoot tr:last-child th, table.cal tfoot tr:last-child td { bottom: 0; }
 table.cal tfoot .cdate { z-index: 3; }
+.req { color: #c0392b; font-weight: 600; }
+fieldset.yesno { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem; margin: 0; display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; }
+fieldset.yesno legend { font-size: .9rem; padding: 0 .3rem; }
+fieldset.yesno label.check { margin-bottom: 0; }

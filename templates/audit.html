@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}მოქმედებების ისტორია{% endblock %}
+{% block content %}
+<h1>მოქმედებების ისტორია</h1>
+<form class="filters card" method="get">
+  <label>მომხმარებელი<select name="user_id"><option value="">ყველა</option>
+    {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.user_id == u.id|string }}>{{ u.full_name or u.username }} ({{ u.username }})</option>{% endfor %}
+  </select></label>
+  <label>რაზე<select name="entity"><option value="">ყველაფერი</option>
+    {% for k, v in [('booking','ჯავშნები'),('room','ნომრები'),('user','მომხმარებლები და შესვლები'),('system','სარეზერვო ასლები')] %}
+    <option value="{{ k }}" {{ 'selected' if f.entity == k }}>{{ v }}</option>{% endfor %}
+  </select></label>
+  <label>თარიღიდან<input type="date" name="date_from" value="{{ f.date_from }}"></label>
+  <label>თარიღამდე<input type="date" name="date_to" value="{{ f.date_to }}"></label>
+  <label>ძებნა<input name="q" value="{{ f.q }}" placeholder="მაგ. ნომერი 12, სახელი"></label>
+  <div class="actions"><button class="btn primary">ფილტრი</button><a class="btn" href="{{ url_for('audit_log') }}">გასუფთავება</a>
+    <button type="button" class="btn" onclick="window.print()">ბეჭდვა / PDF</button></div>
+</form>
+<div class="tablewrap"><table class="list">
+  <thead><tr><th>დრო</th><th>მომხმარებელი</th><th>მოქმედება</th><th>დეტალები</th><th></th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr><td class="nowrap">{{ e.local }}</td><td>{{ e.username }}</td><td>{{ e.action }}</td><td>{{ e.details }}</td>
+      <td>{% if e.entity == 'booking' and e.entity_id %}<a class="btn small" href="{{ url_for('booking_detail', booking_id=e.entity_id) }}">ჯავშანი</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">ჩანაწერები არ არის.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="muted small">ნაჩვენებია ბოლო 500 ჩანაწერი. ისტორიას მხოლოდ ადმინისტრატორი ხედავს და მისი წაშლა შეუძლებელია.</p>
+{% endblock %}

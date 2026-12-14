@@ -1022,7 +1022,11 @@ def register_routes(app):
                                    weekdays=["ორ", "სა", "ოთ", "ხუ", "პა", "შა", "კვ"],
                                    title=dict(rep.KINDS)[kind], d_from=d_from, d_to=d_to,
                                    month_name=f"{MONTHS[d_from.month - 1]} {d_from.year}",
-                                   prev_m=prev_m.strftime("%Y-%m"), next_m=next_m.strftime("%Y-%m"))
+                                   prev_m=prev_m.strftime("%Y-%m"), next_m=next_m.strftime("%Y-%m"),
+                                   per_page=rep.PRINT_ROOMS_PER_PAGE,
+                                   printed_at=datetime.now(TZ).strftime("%d.%m.%Y %H:%M"),
+                                   room_pages=[(i, data["rooms"][i:i + rep.PRINT_ROOMS_PER_PAGE])
+                                               for i in range(0, len(data["rooms"]), rep.PRINT_ROOMS_PER_PAGE)])
         return render_template("period_report.html", kind=kind, kinds=rep.KINDS, data=data,
                                title=dict(rep.KINDS)[kind], d_from=d_from, d_to=d_to)
 
